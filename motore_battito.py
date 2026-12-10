@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.4 - MOTORE (astrosismologia)
+IL BATTITO DELLE STELLE 1.5 - MOTORE (astrosismologia)
 =====================================================
 © 2026 Edoardo Battistel
 
@@ -31,9 +31,9 @@ import numpy as np
 
 warnings.filterwarnings("ignore", message="Covariance of the parameters could not be estimated")
 
-VERSIONE = "1.4"
+VERSIONE = "1.5"
 FIRMA = "© 2026 Edoardo Battistel"
-UA = "BattitoStelle/1.4 (astrosismologia)"
+UA = "BattitoStelle/1.5 (astrosismologia)"
 
 NUMAX_SOLE = 3090.0      # µHz
 DNU_SOLE = 135.1         # µHz
@@ -1198,11 +1198,50 @@ def griglia_mist(feh, avanzamento=None, log=print, ferma=None, m_min=0.6, m_max=
     return g
 
 
+def griglia_fine(g, passi=8):
+    """Aggiunge tracce intermedie tra masse vicine interpolando riga per riga: nei file EEP di MIST la
+    stessa riga è la stessa fase evolutiva (EEP) per tutte le masse. Età interpolata in logaritmo."""
+    if "_fine" in g:
+        return g["_fine"]
+    chiavi = ("age", "mass", "logT", "logg", "logR", "phase")
+    m_ini = g["m_ini"].astype(float)
+    masse = np.unique(m_ini)
+    tracce = []
+    for m in masse:
+        j = np.nonzero(m_ini == m)[0]
+        tracce.append({k: g[k][j].astype(float) for k in chiavi})
+    pezzi = {k: [] for k in ("m_ini",) + chiavi}
+
+    def aggiungi(tr, m):
+        n = tr["age"].size
+        pezzi["m_ini"].append(np.full(n, m))
+        for k in chiavi:
+            pezzi[k].append(tr[k])
+
+    for i, m in enumerate(masse):
+        A = tracce[i]
+        aggiungi(A, m)
+        if i + 1 < masse.size:
+            B, m2 = tracce[i + 1], masse[i + 1]
+            n = min(A["age"].size, B["age"].size)
+            la, lb = np.log10(np.maximum(A["age"][:n], 1.0)), np.log10(np.maximum(B["age"][:n], 1.0))
+            for f in np.arange(1, passi) / passi:
+                C = {k: (1 - f) * A[k][:n] + f * B[k][:n] for k in ("mass", "logT", "logg", "logR")}
+                C["age"] = 10 ** ((1 - f) * la + f * lb)
+                C["phase"] = A["phase"][:n] if f < 0.5 else B["phase"][:n]
+                aggiungi(C, m + (m2 - m) * f)
+    fine = {k: np.concatenate(v) for k, v in pezzi.items()}
+    fine["feh_griglia"] = g.get("feh_griglia")
+    g["_fine"] = fine
+    return fine
+
+
 def eta_da_griglia(g, numax, e_numax, dnu, e_dnu, teff, e_teff, stato_noto=None):
     """Modellazione su griglia: confronta νmax, Δν e Teff osservati con quelli delle tracce
     (relazioni di scala applicate ai modelli). Pesi = verosimiglianza × tempo passato in ogni punto
     × IMF di Salpeter × passo in massa. Restituisce età, massa, raggio (mediana e 16-84 %) e
     probabilità delle fasi (sequenza principale, ramo delle giganti rosse, combustione dell'elio)."""
+    g = griglia_fine(g)
     m_ini = g["m_ini"].astype(float)
     age = g["age"].astype(float)
     mass = g["mass"].astype(float)
@@ -1451,6 +1490,8 @@ def testo_risultati_inglese(ris):
     if te and te[0]:
         righe.append(f"Teff = {te[0]:.0f} ± {te[1]:.0f} K ({te[2]});  [Fe/H] = {ris['feh'][0]:+.2f} ({ris['feh'][2]})")
     s = ris.get("scala")
+    if ris.get("raggio_catalogo"):
+        righe.append(f"Catalogue radius (TIC v8, from Gaia): {ris['raggio_catalogo']:.2f} R☉")
     if s:
         righe.append(f"Scaling relations (uncorrected): M = {s['M']:.2f} ± {s['e_M']:.2f} M☉, "
                      f"R = {s['R']:.2f} ± {s['e_R']:.2f} R☉, log g = {s['logg']:.3f} ± {s['e_logg']:.3f}, "
@@ -1708,11 +1749,20 @@ def analizza_stella(testo, opzioni, log=print, avanzamento=None, ferma=None):
     # νmax atteso da log g e Teff del catalogo TIC (solo come guida: cerca tra 1/4 e 4 volte questo valore)
     rt = info.get("riga_tic") or {}
     logg_tic, teff_tic = numero(rt.get("logg")), numero(rt.get("Teff")) or 5000.0
+    rad_tic, massa_tic = numero(rt.get("rad")), numero(rt.get("mass"))
     intervallo, previsto = None, None
-    if logg_tic is not None and not opzioni.get("numax_guida"):
-        previsto = NUMAX_SOLE * 10 ** (logg_tic - LOGG_SOLE) * (teff_tic / TEFF_SOLE) ** -0.5
-        intervallo = (previsto / 4.0, previsto * 4.0)
-        log(f"   νmax atteso dal catalogo TIC (log g {logg_tic:.2f}): circa {previsto:.0f} µHz")
+    if not opzioni.get("numax_guida"):
+        if logg_tic is not None:
+            previsto = NUMAX_SOLE * 10 ** (logg_tic - LOGG_SOLE) * (teff_tic / TEFF_SOLE) ** -0.5
+            log(f"   νmax atteso dal catalogo TIC (log g {logg_tic:.2f}): circa {previsto:.0f} µHz")
+        elif rad_tic and rad_tic > 0:
+            # giganti e subgiganti: nel TIC c'è il raggio (da Gaia) ma non log g; massa tipica 1,2 M☉
+            m_ipot = massa_tic if (massa_tic and massa_tic > 0) else 1.2
+            previsto = NUMAX_SOLE * m_ipot / rad_tic ** 2 * (teff_tic / TEFF_SOLE) ** -0.5
+            log(f"   νmax atteso dal raggio del catalogo TIC (R = {rad_tic:.2f} R☉, M ipotizzata {m_ipot:.1f} M☉): "
+                f"circa {previsto:.0f} µHz")
+        if previsto:
+            intervallo = (previsto / 4.0, previsto * 4.0)
     if previsto and previsto / 2.0 > 0.9 * nyq:
         an = {"rilevato": False, "giudizio": "fuori portata", "nyquist": nyq, "risoluzione": ris_f,
               "motivo": (f"νmax atteso circa {previsto:.0f} µHz, oltre il limite di questi dati "
@@ -1740,7 +1790,7 @@ def analizza_stella(testo, opzioni, log=print, avanzamento=None, ferma=None):
     ris = {"nome": info["nome"], "chiave": info["chiave"], "kic": info.get("kic"), "tic": info.get("tic"),
            "missione": missione, "cadenza_s": cad_s, "cadenza_testo": cad_testo, "n_file": len(curve),
            "t": t, "x": x, "dt": dt, "freq": freq, "psd": psd, "nyquist": nyq, "risoluzione": ris_f,
-           "analisi": an, "dettagli": det}
+           "analisi": an, "dettagli": det, "raggio_catalogo": rad_tic}
 
     log("5/6  Temperatura, metallicità, cataloghi e relazioni di scala…")
     cataloghi = {}
@@ -1765,6 +1815,15 @@ def analizza_stella(testo, opzioni, log=print, avanzamento=None, ferma=None):
     affidabile = an.get("giudizio") in ("sicuro", "probabile")
     if an.get("numax") and teff[0] and not affidabile:
         log("   segnale dubbio: massa, raggio ed età non calcolati")
+    if an.get("numax") and teff[0] and affidabile and rad_tic and rad_tic > 0:
+        r_osc = (an["numax"] / NUMAX_SOLE) * (an["dnu"] / DNU_SOLE) ** -2 * (teff[0] / TEFF_SOLE) ** 0.5
+        if not (1 / 1.6 < r_osc / rad_tic < 1.6):
+            an["giudizio"] = "dubbio"
+            an["rilevato"] = False
+            an["motivo"] = (f"raggio dalle oscillazioni {r_osc:.2f} R☉ incompatibile con quello del catalogo TIC "
+                            f"({rad_tic:.2f} R☉, da Gaia): probabile segnale strumentale o stella sbagliata")
+            affidabile = False
+            log("   ATTENZIONE: " + an["motivo"] + " → giudizio DUBBIO")
     if an.get("numax") and teff[0] and affidabile:
         ris["scala"] = relazioni_scala(an["numax"], an["e_numax"], an["dnu"], an["e_dnu"], teff[0], teff[1])
         s = ris["scala"]

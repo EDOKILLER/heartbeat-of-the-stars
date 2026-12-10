@@ -1,4 +1,4 @@
-IL BATTITO DELLE STELLE 1.4 – astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.5 – astrosismologia con Kepler e TESS
 © 2026 Edoardo Battistel
 
 CHE COSA FA
@@ -89,3 +89,12 @@ NOVITÀ DELLA 1.4 (19/11/2026)
  - Pulizia molto più veloce con i dati a 1 minuto: l'andamento lento (8 giorni) viene calcolato su una
    griglia di mezz'ora e riportato sui punti veri. 16 Cyg A e «Gemma» con i dati già in cache: da 6-9
    minuti a meno di un minuto.
+
+NOVITÀ DELLA 1.5 (19/11/2026)
+ - νmax atteso anche per le giganti e le subgiganti (il catalogo TIC dà il raggio ma non log g):
+   νmax ≈ 3090 · M / R² · (Teff/5777)^-0,5 con M ipotizzata 1,2 M☉. HD 221416 (TOI-197) con la 1.4
+   dava un falso νmax di 12,9 µHz (strutture strumentali di TESS a bassa frequenza).
+ - Controllo di coerenza: se il raggio ricavato dalle oscillazioni è più di 1,6 volte diverso da quello
+   del catalogo (da Gaia), il risultato diventa «dubbio» con la spiegazione.
+ - Età MIST con una griglia più fitta (8 tracce intermedie tra due masse, interpolate fase per fase):
+   prima l'incertezza poteva uscire zero.
