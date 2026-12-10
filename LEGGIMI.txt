@@ -1,4 +1,4 @@
-IL BATTITO DELLE STELLE 1.3 – astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.4 – astrosismologia con Kepler e TESS
 © 2026 Edoardo Battistel
 
 CHE COSA FA
@@ -84,3 +84,8 @@ NOVITÀ DELLA 1.3 (17/11/2026)
  - Analisi molto più veloce sui dati a 1 minuto (16 Cyg A: da 9 minuti a pochi secondi dopo lo
    scaricamento): lo spettro di lavoro viene raggruppato (circa 250 punti per Δν).
  - Gaussiana dell'inviluppo con larghezza limitata a un fattore 1,7 da quella attesa.
+
+NOVITÀ DELLA 1.4 (19/11/2026)
+ - Pulizia molto più veloce con i dati a 1 minuto: l'andamento lento (8 giorni) viene calcolato su una
+   griglia di mezz'ora e riportato sui punti veri. 16 Cyg A e «Gemma» con i dati già in cache: da 6-9
+   minuti a meno di un minuto.

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Il battito delle stelle 1.3 – crea l'eseguibile per Ubuntu, lo prova e lo installa (menu + Scrivania)
+# Il battito delle stelle 1.4 – crea l'eseguibile per Ubuntu, lo prova e lo installa (menu + Scrivania)
 # © 2026 Edoardo Battistel
 #
-# Uso:  cd ~/Claude/Astropy/programma_battito_stelle/versione_1.3
+# Uso:  cd ~/Claude/Astropy/programma_battito_stelle/versione_1.4
 #       bash crea_eseguibile_ubuntu.sh
 # Usa il venv ~/Claude/Astropy/venv_compila (PyInstaller), che vede numpy, scipy, astropy,
 # matplotlib e Pillow di sistema.

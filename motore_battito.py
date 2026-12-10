@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.3 - MOTORE (astrosismologia)
+IL BATTITO DELLE STELLE 1.4 - MOTORE (astrosismologia)
 =====================================================
 © 2026 Edoardo Battistel
 
@@ -31,9 +31,9 @@ import numpy as np
 
 warnings.filterwarnings("ignore", message="Covariance of the parameters could not be estimated")
 
-VERSIONE = "1.3"
+VERSIONE = "1.4"
 FIRMA = "© 2026 Edoardo Battistel"
-UA = "BattitoStelle/1.3 (astrosismologia)"
+UA = "BattitoStelle/1.4 (astrosismologia)"
 
 NUMAX_SOLE = 3090.0      # µHz
 DNU_SOLE = 135.1         # µHz
@@ -511,6 +511,25 @@ def _filtro_gauss_pesato(valori, pesi, sigma_celle):
         return num / den
 
 
+def _andamento_lento(t, x, finestra_giorni, passo_giorni=0.02):
+    """Andamento lento della curva (gaussiana pesata larga «finestra_giorni»), calcolato su una griglia
+    di mezz'ora e interpolato sui tempi veri: con i dati a 1 minuto è decine di volte più veloce."""
+    cella = max(passo_giorni, float(np.median(np.diff(t))) if t.size > 1 else passo_giorni)
+    idx = np.floor((t - t[0]) / cella).astype(np.int64)
+    n = int(idx[-1]) + 1
+    v = np.bincount(idx, weights=x, minlength=n)
+    w = np.bincount(idx, minlength=n).astype(float)
+    tc = np.bincount(idx, weights=t, minlength=n)
+    sigma = max(2.0, finestra_giorni / cella / 2.355)
+    media = np.divide(v, w, out=np.zeros(n), where=w > 0)
+    tr = _filtro_gauss_pesato(media, (w > 0).astype(float), sigma)
+    ok = (w > 0) & np.isfinite(tr)
+    if ok.sum() < 2:
+        return np.full_like(x, np.nanmedian(x))
+    tc = tc[ok] / w[ok]
+    return np.interp(t, tc, tr[ok])
+
+
 def pulisci_segmento(t, f, q, finestra_giorni):
     """Toglie punti cattivi, normalizza in ppm, toglie l'andamento lento (filtro passa-alto)."""
     ok = np.isfinite(t) & np.isfinite(f) & ((q & BIT_CATTIVI) == 0)
@@ -521,28 +540,15 @@ def pulisci_segmento(t, f, q, finestra_giorni):
     if not med or not np.isfinite(med) or med <= 0:
         return t[:0], f[:0]
     x = (f / med - 1.0) * 1e6
-    dt = np.median(np.diff(t))
-    idx = np.round((t - t[0]) / dt).astype(np.int64)
-    n = int(idx[-1]) + 1
-    v = np.zeros(n)
-    w = np.zeros(n)
-    np.add.at(v, idx, x)
-    np.add.at(w, idx, 1.0)
-    sigma = max(2.0, finestra_giorni / dt / 2.355)
     for _ in range(3):
-        tr = _filtro_gauss_pesato(np.divide(v, w, out=np.zeros(n), where=w > 0), (w > 0).astype(float), sigma)
-        r = x - tr[idx]
-        mad = 1.4826 * np.nanmedian(np.abs(r - np.nanmedian(r)))
-        buoni = np.abs(r - np.nanmedian(r)) < 4.5 * mad if mad > 0 else np.ones(r.size, bool)
+        r = x - _andamento_lento(t, x, finestra_giorni)
+        c = np.nanmedian(r)
+        mad = 1.4826 * np.nanmedian(np.abs(r - c))
+        buoni = np.abs(r - c) < 4.5 * mad if mad > 0 else np.ones(r.size, bool)
         if buoni.all():
             break
-        t, x, idx = t[buoni], x[buoni], idx[buoni]
-        v[:] = 0
-        w[:] = 0
-        np.add.at(v, idx, x)
-        np.add.at(w, idx, 1.0)
-    tr = _filtro_gauss_pesato(np.divide(v, w, out=np.zeros(n), where=w > 0), (w > 0).astype(float), sigma)
-    r = x - tr[idx]
+        t, x = t[buoni], x[buoni]
+    r = x - _andamento_lento(t, x, finestra_giorni)
     ok = np.isfinite(r)
     return t[ok], r[ok]
 

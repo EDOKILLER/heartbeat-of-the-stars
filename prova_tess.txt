@@ -1,0 +1,101 @@
+
+══════ 16 Cyg A ══════
+1/6  Cerco la stella…
+   «16 Cyg A» → RA 295.45397°, Dec +50.52506°
+   16 Cyg A: KIC 12069424, TIC 27533341, Tmag 5.3858, Teff (TIC) 5778
+2/6  Cerco le curve di luce su MAST…
+   Kepler: 1 serie a 30 min, 0 serie a 1 min
+   log g (TIC) = 4.26: stella nana o subgigante, servono i dati a 1 min
+   trovati dati a 1 min con altri nomi (apertura speciale): kplr100002399, kplr100002401, kplr100002403, kplr100002741, kplr100002743, kplr100002745, kplr100003083, kplr100003085, kplr100003087, kplr100003502, kplr100003505, kplr100003508, kplr100003551, kplr100003554, kplr100003557, kplr100004031
+   35 file (Kepler, 59 s), 146.3 MB (quelli già scaricati restano in cache)
+   scaricati 10/35 file (45 MB, 0 s)
+   scaricati 20/35 file (85 MB, 0 s)
+   scaricati 30/35 file (131 MB, 0 s)
+   scaricati 35/35 file (146 MB, 0 s)
+3/6  Pulisco e unisco le curve di luce…
+   1388818 punti su 1052 giorni, cadenza 59 s, dispersione 171 ppm
+4/6  Calcolo lo spettro di potenza e cerco νmax e Δν…
+   rumore non uniforme (pesi da 0.00 a 1.33): i tratti rumorosi contano meno
+   νmax atteso dal catalogo TIC (log g 4.26): circa 2056 µHz
+   νmax = 2225.489 ± 22.255 µHz,  Δν = 103.4841 ± 0.3105 µHz (oscillazioni: SICURO; pettine z = 11.6, eccesso z = 200.7)
+5/6  Temperatura, metallicità, cataloghi e relazioni di scala…
+   APOKASC-3: stella non presente
+   APOKASC-2: stella non presente
+   Yu+2018: stella non presente
+   Teff = 5778 ± 114 K (TIC v8), [Fe/H] = +0.09 (TIC v8)
+   M = 1.09 ± 0.05 M☉, R = 1.23 ± 0.02 R☉, log g = 4.296, ρ = 0.587 ρ☉
+6/6  Età, suono e scheda…
+   età 8.50 (+2.91 −1.69) miliardi di anni, M = 0.98 M☉ (MIST, [Fe/H] +0.00)
+   Fatto in 162 s → /home/edo/Scrivania/Astronomia/Battito_stelle/16_Cyg_A_KIC_12069424
+— Summary —
+   16 Cyg A   (16 Cyg A KIC 12069424)
+   Data: Kepler 59-s cadence, 35 files, 1388818 points over 1052 days; Nyquist 8497 µHz, resolution 0.011 µHz
+   νmax = 2225.489 ± 22.255 µHz     Δν = 103.4841 ± 0.3105 µHz
+   Detection: YES (comb z = 11.6, power excess z = 200.7, mean S/B at νmax 1.96), amplitude ≈ 3 ppm
+   Teff = 5778 ± 114 K (TIC v8);  [Fe/H] = +0.09 (TIC v8)
+   Scaling relations (uncorrected): M = 1.09 ± 0.05 M☉, R = 1.23 ± 0.02 R☉, log g = 4.296 ± 0.006, ρ = 0.587 ρ☉, L = 1.51 L☉
+   MIST grid ([Fe/H] = +0.00): age = 8.50 +2.91 −1.69 Gyr, M = 0.98 ± 0.05 M☉, R = 1.18 ± 0.02 R☉
+   Phase probabilities: main sequence 100%, red-giant branch 0%, core-helium burning (red clump) 0%
+   Sound: light curve sped up 8.51e+05 times, νmax → 1895 Hz (30 s)
+
+══════ nu Indi ══════
+1/6  Cerco la stella…
+   «nu Indi» → RA 336.15369°, Dec -72.25541°
+   nu Indi: KIC –, TIC 317019578, Tmag 4.5984, Teff (TIC) 5194.63
+2/6  Cerco le curve di luce su MAST…
+   TESS SPOC: 11 settori a 2 min, 7 a 20 s
+   11 file (TESS, 120 s), 21.2 MB (quelli già scaricati restano in cache)
+   scaricati 10/11 file (19 MB, 6 s)
+   scaricati 11/11 file (21 MB, 6 s)
+3/6  Pulisco e unisco le curve di luce…
+   177176 punti su 2879 giorni, cadenza 120 s, dispersione 152 ppm
+4/6  Calcolo lo spettro di potenza e cerco νmax e Δν…
+   rumore non uniforme (pesi da 0.24 a 1.52): i tratti rumorosi contano meno
+   νmax = 347.398 ± 3.474 µHz,  Δν = 25.3657 ± 0.0761 µHz (oscillazioni: SICURO; pettine z = 5.3, eccesso z = 319.3)
+5/6  Temperatura, metallicità, cataloghi e relazioni di scala…
+   Teff = 5195 ± 80 K (TIC v8), [Fe/H] = -1.61 (TIC v8)
+   M = 0.98 ± 0.04 M☉, R = 3.02 ± 0.04 R☉, log g = 3.466, ρ = 0.0353 ρ☉
+6/6  Età, suono e scheda…
+   MIST: scarico le tracce [Fe/H] = -1.50 (circa 110 MB, solo la prima volta)…
+   MIST: estraggo le tracce da 0,6 a 4 masse solari…
+   età 11.97 (+0.00 −0.00) miliardi di anni, M = 0.80 M☉ (MIST, [Fe/H] -1.50)
+   Fatto in 190 s → /home/edo/Scrivania/Astronomia/Battito_stelle/nu_Indi_TIC_317019578
+— Summary —
+   nu Indi   (nu Indi TIC 317019578)
+   Data: TESS 2.0-min cadence, 11 files, 177176 points over 2879 days; Nyquist 4167 µHz, resolution 0.004 µHz
+   νmax = 347.398 ± 3.474 µHz     Δν = 25.3657 ± 0.0761 µHz
+   Detection: YES (comb z = 5.3, power excess z = 319.3, mean S/B at νmax 3.25), amplitude ≈ 10 ppm
+   Teff = 5195 ± 80 K (TIC v8);  [Fe/H] = -1.61 (TIC v8)
+   Scaling relations (uncorrected): M = 0.98 ± 0.04 M☉, R = 3.02 ± 0.04 R☉, log g = 3.466 ± 0.005, ρ = 0.0353 ρ☉, L = 5.98 L☉
+   MIST grid ([Fe/H] = -1.50): age = 11.97 +0.00 −0.00 Gyr, M = 0.80 ± 0.00 M☉, R = 2.82 ± 0.00 R☉
+   Phase probabilities: main sequence 0%, red-giant branch 100%, core-helium burning (red clump) 0%
+   Sound: light curve sped up 2.16e+06 times, νmax → 749 Hz (30 s)
+
+══════ HD 221416 ══════
+1/6  Cerco la stella…
+   «HD 221416» → RA 353.03363°, Dec -21.80142°
+   HD 221416: KIC –, TIC 441462736, Tmag 7.3566, Teff (TIC) 5083
+2/6  Cerco le curve di luce su MAST…
+   TESS SPOC: 6 settori a 2 min, 3 a 20 s
+   4 file (TESS, 120 s), 7.9 MB (quelli già scaricati restano in cache)
+3/6  Pulisco e unisco le curve di luce…
+   62127 punti su 2937 giorni, cadenza 120 s, dispersione 388 ppm
+4/6  Calcolo lo spettro di potenza e cerco νmax e Δν…
+   rumore non uniforme (pesi da 0.53 a 1.33): i tratti rumorosi contano meno
+   νmax = 12.870 ± 0.615 µHz,  Δν = 1.6159 ± 0.0059 µHz (oscillazioni: SICURO; pettine z = 7.1, eccesso z = 96.0)
+5/6  Temperatura, metallicità, cataloghi e relazioni di scala…
+   Teff = 5083 ± 122 K (TIC v8), [Fe/H] = -0.20 (Gaia DR3 GSP-Spec)
+   M = 2.91 ± 0.43 M☉, R = 27.31 ± 1.36 R☉, log g = 2.030, ρ = 0.000143 ρ☉
+6/6  Età, suono e scheda…
+   età 0.24 (+0.00 −0.00) miliardi di anni, M = 3.59 M☉ (MIST, [Fe/H] -0.25)
+   Fatto in 82 s → /home/edo/Scrivania/Astronomia/Battito_stelle/HD_221416_TIC_441462736
+— Summary —
+   HD 221416   (HD 221416 TIC 441462736)
+   Data: TESS 2.0-min cadence, 4 files, 62127 points over 2937 days; Nyquist 4167 µHz, resolution 0.004 µHz
+   νmax = 12.870 ± 0.615 µHz     Δν = 1.6159 ± 0.0059 µHz
+   Detection: YES (comb z = 7.1, power excess z = 96.0, mean S/B at νmax 2.83), amplitude ≈ 16 ppm
+   Teff = 5083 ± 122 K (TIC v8);  [Fe/H] = -0.20 (Gaia DR3 GSP-Spec)
+   Scaling relations (uncorrected): M = 2.91 ± 0.43 M☉, R = 27.31 ± 1.36 R☉, log g = 2.030 ± 0.021, ρ = 0.000143 ρ☉, L = 447 L☉
+   MIST grid ([Fe/H] = -0.25): age = 0.24 +0.00 −0.00 Gyr, M = 3.59 ± 0.00 M☉, R = 29.24 ± 0.12 R☉
+   Phase probabilities: main sequence 0%, red-giant branch 0%, core-helium burning (red clump) 100%
+   Sound: light curve sped up 1.12e+07 times, νmax → 144 Hz (23 s)
