@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.5 - astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.6 - astrosismologia con Kepler e TESS
 ==============================================================
 © 2026 Edoardo Battistel
 
@@ -168,16 +168,16 @@ def crea_app(tk, ttk, tkfont):
             self.testo_stelle.insert("1.0", self.cfg.get("ultime_stelle", "KIC 757137"))
             col = ttk.Frame(riga)
             col.pack(side="left", fill="y", padx=(8, 0))
-            esempi = ttk.Menubutton(col, text="Esempi ▾")
+            esempi = ttk.Menubutton(col, text="Esempi")
             menu = tk.Menu(esempi, tearoff=False)
             for etichetta, valore in ESEMPI:
                 menu.add_command(label=etichetta, command=lambda v=valore: self._aggiungi_esempio(v))
             esempi["menu"] = menu
             self.menu_esempi = menu
             esempi.pack(fill="x")
-            self.b_analizza = ttk.Button(col, text="▶ Analizza", command=self.avvia)
+            self.b_analizza = ttk.Button(col, text="Analizza", command=self.avvia)
             self.b_analizza.pack(fill="x", pady=4)
-            self.b_ferma = ttk.Button(col, text="■ Ferma", command=self.interrompi, state="disabled")
+            self.b_ferma = ttk.Button(col, text="Ferma", command=self.interrompi, state="disabled")
             self.b_ferma.pack(fill="x")
 
             opz = ttk.LabelFrame(self, text="Opzioni", padding=6)
@@ -225,9 +225,19 @@ def crea_app(tk, ttk, tkfont):
             self.c_scelta.bind("<<ComboboxSelected>>", lambda e: self.mostra(self.scelta.get()))
             self.figura = Figure(figsize=(7, 5), dpi=100)
             self.tela = FigureCanvasTkAgg(self.figura, master=dx)
+            # la barra di matplotlib (icone minuscole) non si mostra: la comandano pulsanti italiani
             self.barra = NavigationToolbar2Tk(self.tela, dx, pack_toolbar=False)
             self.barra.update()
-            self.barra.pack(side="bottom", fill="x")
+            strumenti = ttk.Frame(dx)
+            strumenti.pack(side="bottom", fill="x", pady=(4, 0))
+            self.pulsanti_grafico = {}
+            for chiave, testo in (("home", "Vista iniziale"), ("back", "Indietro"), ("forward", "Avanti"),
+                                  ("pan", "Sposta"), ("zoom", "Ingrandisci un riquadro"), ("save", "Salva immagine…")):
+                p = ttk.Button(strumenti, text=testo, command=lambda k=chiave: self._strumento(k))
+                p.pack(side="left", padx=(0, 4))
+                self.pulsanti_grafico[chiave] = p
+            self.l_strumento = EtichettaACapo(dx, text="")
+            self.l_strumento.pack(side="bottom", fill="x")
             self.tela.get_tk_widget().pack(fill="both", expand=True)
             self._figura_vuota()
 
@@ -238,7 +248,7 @@ def crea_app(tk, ttk, tkfont):
             EtichettaACapo(basso, textvariable=self.stato).pack(fill="x", pady=(2, 4))
             pulsanti = ttk.Frame(basso)
             pulsanti.pack(fill="x")
-            self.b_ascolta = ttk.Button(pulsanti, text="♪ Ascolta la stella", command=self.ascolta, state="disabled")
+            self.b_ascolta = ttk.Button(pulsanti, text="Ascolta la stella", command=self.ascolta, state="disabled")
             self.b_pdf = ttk.Button(pulsanti, text="Apri la scheda PDF", command=self.apri_pdf, state="disabled")
             self.b_cart = ttk.Button(pulsanti, text="Apri la cartella dei risultati", command=self.apri_cartella)
             self.b_cambia = ttk.Button(pulsanti, text="Cambia cartella…", command=self.cambia_cartella)
@@ -266,6 +276,17 @@ def crea_app(tk, ttk, tkfont):
                     b.grid(row=riga, column=col + 1, sticky="w", padx=(0, 14), pady=2)
                 col += 2
                 x += wa
+
+        def _strumento(self, k):
+            tb = self.barra
+            {"home": tb.home, "back": tb.back, "forward": tb.forward, "pan": tb.pan, "zoom": tb.zoom,
+             "save": tb.save_figure}[k]()
+            modo = str(getattr(tb.mode, "name", tb.mode) or "").upper()
+            for chiave, nome in (("pan", "PAN"), ("zoom", "ZOOM")):
+                self.pulsanti_grafico[chiave].configure(style="Attivo.TButton" if modo == nome else "TButton")
+            self.l_strumento.configure(text={"PAN": "Sposta attivo: trascina il grafico; ripremi «Sposta» per smettere.",
+                                             "ZOOM": "Ingrandisci attivo: disegna un riquadro sul grafico; ripremi per smettere."}
+                                       .get(modo, ""))
 
         def _combo_cambiata(self, _e=None):
             self.applica_scala()
@@ -296,14 +317,36 @@ def crea_app(tk, ttk, tkfont):
                     pass
             self.testo_stelle.configure(font="TkTextFont")
             self.registro.configure(font="TkTextFont")
-            self.stile.configure("TButton", padding=(round(8 * s), round(4 * s)))
-            self.stile.configure("TCombobox", padding=round(3 * s))
+            try:
+                riga = int(tkfont.nametofont("TkDefaultFont").metrics("linespace") or round(16 * s))
+            except (tk.TclError, TypeError, ValueError):
+                riga = round(16 * s)
+            p = lambda v: max(1, round(v * s))
+            self.stile.configure("TButton", padding=(p(8), p(4)))
+            self.stile.configure("Attivo.TButton", padding=(p(8), p(4)), background="#f0b050")
+            self.stile.configure("TCombobox", padding=p(3), arrowsize=max(12, int(riga * 0.9)))
+            self.stile.configure("TMenubutton", padding=(p(8), p(4)), arrowsize=max(8, int(riga * 0.5)))
+            self.stile.configure("TCheckbutton", padding=p(2), indicatorsize=max(12, int(riga * 0.8)))
+            self.stile.configure("TEntry", padding=p(3))
+            for orient in ("Vertical", "Horizontal"):
+                self.stile.configure(f"{orient}.TScrollbar", arrowsize=max(14, int(riga * 1.1)), width=max(14, int(riga * 1.1)))
+            self.stile.configure("TProgressbar", thickness=max(10, int(riga * 0.8)))
+            self.stile.configure("Sash", sashthickness=max(6, int(riga * 0.5)))
             self.option_add("*TCombobox*Listbox.font", "TkTextFont")
             try:
                 self.menu_esempi.configure(font="TkMenuFont")
             except tk.TclError:
                 pass
-            matplotlib.rcParams["font.size"] = 7.0 * s
+            # grafico: dpi proporzionale (testi, linee e margini crescono insieme)
+            matplotlib.rcParams["font.size"] = 7.0
+            dpi = 100.0 * s
+            try:
+                w = max(self.tela.get_tk_widget().winfo_width(), 200)
+                h = max(self.tela.get_tk_widget().winfo_height(), 150)
+                self.figura.set_dpi(dpi)
+                self.figura.set_size_inches(w / dpi, h / dpi, forward=False)
+            except (tk.TclError, TypeError, AttributeError):
+                pass
             self.after(50, self._disponi_opzioni)
             if self.attuale:
                 self.mostra(self.attuale)
@@ -455,13 +498,13 @@ def crea_app(tk, ttk, tkfont):
             if self.suonando and self.suonando.poll() is None:
                 self.suonando.terminate()
                 self.suonando = None
-                self.b_ascolta.configure(text="♪ Ascolta la stella")
+                self.b_ascolta.configure(text="Ascolta la stella")
                 return
             for prog in ("paplay", "pw-play", "aplay"):
                 if shutil.which(prog):
                     self.suonando = subprocess.Popen([prog, str(ris["wav"])], env=ambiente_esterno(),
                                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    self.b_ascolta.configure(text="■ Ferma il suono")
+                    self.b_ascolta.configure(text="Ferma il suono")
                     self.after(500, self._controlla_suono)
                     so = ris.get("suono") or {}
                     if so:
@@ -474,7 +517,7 @@ def crea_app(tk, ttk, tkfont):
             if self.suonando and self.suonando.poll() is None:
                 self.after(500, self._controlla_suono)
             else:
-                self.b_ascolta.configure(text="♪ Ascolta la stella")
+                self.b_ascolta.configure(text="Ascolta la stella")
 
         def apri_pdf(self):
             ris = self.risultati.get(self.attuale or "")
@@ -882,8 +925,12 @@ def autotest(con_finestra=True):
                 app.scala.set(s)
                 app.applica_scala()
                 app.update()
-            controlla("grafico e barra di matplotlib", app.barra.winfo_exists() and len(app.figura.axes) >= 1,
+            controlla("grafico con i pulsanti italiani al posto della barra", len(app.pulsanti_grafico) == 6
+                      and not app.barra.winfo_ismapped() and len(app.figura.axes) >= 1,
                       f"({len(app.figura.axes)} grafici)")
+            for k in ("zoom", "zoom", "pan", "pan", "home"):
+                app._strumento(k)
+                app.update()
             w = messaggio(app, "Prova", "Messaggio di prova con un testo abbastanza lungo da andare a capo. " * 4)
             app.update()
             w.destroy()
