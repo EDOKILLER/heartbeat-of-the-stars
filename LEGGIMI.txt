@@ -1,0 +1,61 @@
+IL BATTITO DELLE STELLE 1.0 – astrosismologia con Kepler e TESS
+© 2026 Edoardo Battistel
+
+CHE COSA FA
+Le stelle come il Sole e le giganti rosse vibrano: la loro luce cambia di poche parti per milione,
+con periodi da minuti (stelle tipo Sole) a giorni (giganti). Il programma:
+ 1. trova la stella (nome, KIC, TIC, coordinate) nel catalogo TIC di MAST;
+ 2. scarica da MAST le curve di luce Kepler (30 min o 1 min) o TESS (2 min, 20 s, oppure dalle
+    immagini a pieno campo TESS-SPOC/QLP) e le tiene in ~/.battito_stelle/cache;
+ 3. le pulisce (punti cattivi, andamenti lenti) e le unisce;
+ 4. calcola lo spettro di potenza e trova:
+      νmax = la frequenza dove le oscillazioni sono più forti (la «gobba»);
+      Δν   = la distanza regolare tra i picchi (il «pettine»);
+ 5. prende la temperatura e la metallicità (APOKASC, Gaia DR3, TIC) e con le relazioni di scala
+    ricava massa, raggio, gravità, densità e luminosità;
+ 6. con le tracce evolutive MIST stima l'età e la fase (ramo delle giganti o «red clump»);
+    la prima volta scarica circa 110 MB per la metallicità della stella (poi restano in cache);
+ 7. confronta con i cataloghi APOKASC-3, APOKASC-2 e Yu et al. 2018 (stelle Kepler già studiate);
+ 8. scrive i risultati e crea il suono della stella.
+
+COME SI USA
+ - Scrivi una stella per riga nella casella in alto (o scegli dal menu «Esempi») e premi «Analizza».
+   Esempi: KIC 757137 (gigante rossa), KIC 11026764 «Gemma» (subgigante), 16 Cyg A (gemella del Sole).
+   Si può scrivere anche una cartella con file FITS di curve di luce già scaricati.
+ - Missione: «Automatica» usa Kepler se la stella c'è, altrimenti TESS.
+ - Cadenza: «Automatica» usa i dati a 30 min per le giganti e quelli a 1 min (se ci sono) per le stelle
+   con log g ≥ 3,5 (stelle tipo Sole e subgiganti). Le stelle tipo Sole hanno νmax di migliaia di µHz:
+   con i dati a 30 min (limite 283 µHz) non si vedono.
+ - Teff e [Fe/H] a mano: se li scrivi, hanno la precedenza su quelli dei cataloghi.
+ - Dimensione testo: da 100 % a 200 % (si ricorda la scelta).
+ - «Ascolta la stella»: la curva di luce viene filtrata attorno a νmax e accelerata finché νmax diventa
+   una nota udibile (circa 220 Hz per una gigante con νmax 30 µHz, più acuta per le stelle tipo Sole).
+ - Il pulsante «Ferma» interrompe dopo il passo in corso.
+
+RISULTATI (in inglese) in ~/Scrivania/Astronomia/Battito_stelle/<stella>/
+ <stella>_sheet.pdf / .png       scheda: curva di luce, spettro con fondo, modi attorno a νmax,
+                                 autocorrelazione (Δν), diagramma échelle, tabella dei risultati
+ <stella>_results.csv            i numeri
+ <stella>_power_spectrum.csv     lo spettro di potenza
+ <stella>_light_curve.csv        la curva di luce pulita (ppm)
+ <stella>_sound.wav              il suono
+ all_results.csv                 una riga per ogni stella analizzata (nella cartella principale)
+
+COME LEGGERE IL GIUDIZIO
+ YES (sicuro)        il pettine dei modi è chiaro: νmax e Δν affidabili.
+ PROBABLE            la gobba si vede bene ma il pettine è debole (di solito pochi dati):
+                     νmax affidabile, Δν da controllare.
+ DOUBTFUL            segnale debole: i numeri vanno presi con molta cautela.
+Le masse dalle relazioni di scala senza correzioni possono essere un po' più alte (qualche %) per le
+giganti rosse: il confronto con APOKASC (che usa le correzioni) lo mostra.
+
+DA TERMINALE
+ BattitoStelle --analizza "KIC 757137" "16 Cyg A"  [--missione kepler|tess] [--cadenza lunga|corta|veloce]
+               [--teff 4750] [--feh 0.1] [--senza-eta] [--senza-suono] [--cartella DIR]
+ BattitoStelle --autotest        prove senza rete
+ BattitoStelle --diagnostica     prova degli archivi in rete (scrive diagnostica.txt)
+
+ARCHIVI USATI
+ MAST (STScI): catalogo TIC, curve di luce Kepler e TESS. Gaia DR3 (ESA). VizieR, specchio di Harvard
+ (APOKASC-3 J/ApJS/276/69, APOKASC-2 J/ApJS/239/32, Yu+2018 J/ApJS/236/42). MIST v1.2 (Harvard).
+ Ogni richiesta ha un tempo massimo; se un archivio non risponde il programma va avanti senza.

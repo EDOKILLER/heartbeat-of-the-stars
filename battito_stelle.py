@@ -1,0 +1,910 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+IL BATTITO DELLE STELLE 1.0 - astrosismologia con Kepler e TESS
+==============================================================
+© 2026 Edoardo Battistel
+
+Scrivi il nome di una stella (o un elenco): il programma scarica le curve di luce da MAST,
+trova le oscillazioni (νmax e Δν), ricava massa, raggio, gravità, densità ed età, le confronta
+con i cataloghi APOKASC e Yu+2018 e prepara scheda PDF/PNG (in inglese), CSV e il suono della stella.
+
+Uso:   python3 battito_stelle.py                      finestra
+       python3 battito_stelle.py --analizza "KIC 757137" ["16 Cyg A" …] [--missione kepler|tess]
+                                 [--cadenza lunga|corta|veloce] [--teff 4750] [--feh 0.1]
+                                 [--senza-eta] [--senza-suono]
+       python3 battito_stelle.py --autotest            prove senza rete (apre la finestra per qualche secondo)
+       python3 battito_stelle.py --diagnostica         prova degli archivi in rete → diagnostica.txt
+"""
+
+import json
+import os
+import queue
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+from pathlib import Path
+
+if getattr(sys, "frozen", False):
+    QUI = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
+else:
+    QUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(QUI))
+
+import motore_battito as M  # noqa: E402
+
+TITOLO = f"Il battito delle stelle {M.VERSIONE}"
+CLASSE = "BattitoStelle"          # Tk la trasforma in «Battitostelle» (StartupWMClass)
+CONFIG = Path.home() / ".battito_stelle.json"
+ESEMPI = [
+    ("KIC 757137 – gigante rossa (Kepler, 30 min)", "KIC 757137"),
+    ("KIC 1027337 – gigante rossa più compatta", "KIC 1027337"),
+    ("KIC 11026764 «Gemma» – subgigante (Kepler, 1 min)", "KIC 11026764"),
+    ("16 Cygni A (KIC 12069424) – quasi gemella del Sole", "KIC 12069424"),
+    ("KIC 6106415 «Perky» – stella tipo Sole", "KIC 6106415"),
+]
+MISSIONI = {"Automatica (prima Kepler, poi TESS)": "auto", "Solo Kepler": "kepler", "Solo TESS": "tess"}
+CADENZE = {"Automatica": "auto", "Lunga – 30 min (giganti rosse)": "lunga",
+           "Corta – 1 min Kepler / 2 min TESS (stelle tipo Sole)": "corta", "TESS 20 s": "veloce"}
+SCALE = [f"{p} %" for p in range(100, 210, 10)]
+
+
+def leggi_config():
+    try:
+        return json.loads(CONFIG.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def salva_config(d):
+    try:
+        CONFIG.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def ambiente_esterno():
+    """Ambiente per i programmi esterni: toglie le librerie di PyInstaller (LD_LIBRARY_PATH)."""
+    env = dict(os.environ)
+    if "LD_LIBRARY_PATH_ORIG" in env:
+        env["LD_LIBRARY_PATH"] = env["LD_LIBRARY_PATH_ORIG"]
+    elif getattr(sys, "frozen", False):
+        env.pop("LD_LIBRARY_PATH", None)
+    return env
+
+
+def apri_esterno(percorso):
+    p = str(percorso)
+    if sys.platform.startswith("win"):
+        os.startfile(p)  # noqa: S606
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", p])
+    else:
+        subprocess.Popen(["xdg-open", p], env=ambiente_esterno(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def numero_utente(testo):
+    t = (testo or "").strip().replace(",", ".")
+    if not t:
+        return None
+    return float(t)
+
+
+# =============================================================================
+# FINESTRA
+# =============================================================================
+def crea_app(tk, ttk, tkfont):
+    """Crea la classe della finestra (import di Tk fatto solo quando serve)."""
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
+    import matplotlib
+
+    class EtichettaACapo(ttk.Label):
+        """Etichetta il cui testo va a capo seguendo la larghezza."""
+        def __init__(self, padre, **kw):
+            super().__init__(padre, **kw)
+            self.bind("<Configure>", lambda e: self.configure(wraplength=max(50, e.width - 8)))
+
+    class App(tk.Tk):
+        def __init__(self):
+            super().__init__(className=CLASSE)
+            self.cfg = leggi_config()
+            self.title(f"{TITOLO} – {M.FIRMA}")
+            self.coda = queue.Queue()
+            self.ferma = threading.Event()
+            self.lavoro = None
+            self.risultati = {}
+            self.ordine = []
+            self.attuale = None
+            self.suonando = None
+            self.cartella = Path(self.cfg.get("cartella") or M.cartella_risultati_predefinita())
+            self._icona()
+            self.stile = ttk.Style(self)
+            try:
+                self.stile.theme_use("clam")
+            except tk.TclError:
+                pass
+            self.scala = tk.StringVar(value=self.cfg.get("scala", "150 %"))
+            self.missione = tk.StringVar(value=self.cfg.get("missione", list(MISSIONI)[0]))
+            self.cadenza = tk.StringVar(value=self.cfg.get("cadenza", list(CADENZE)[0]))
+            self.teff = tk.StringVar(value="")
+            self.feh = tk.StringVar(value="")
+            self.con_eta = tk.BooleanVar(value=self.cfg.get("eta", True))
+            self.con_suono = tk.BooleanVar(value=self.cfg.get("suono", True))
+            self.stato = tk.StringVar(value="Pronto. Scrivi una stella (o scegli un esempio) e premi «Analizza».")
+            self.scelta = tk.StringVar(value="")
+            self._costruisci()
+            self.applica_scala()
+            self.protocol("WM_DELETE_WINDOW", self.chiudi)
+            self.after(120, self._leggi_coda)
+            w, h = self.winfo_screenwidth(), self.winfo_screenheight()
+            self.geometry(f"{int(w * 0.85)}x{int(h * 0.85)}+{int(w * 0.05)}+{int(h * 0.04)}")
+
+        # ------------------------------------------------------------ costruzione
+        def _icona(self):
+            for p in (QUI / "battito_stelle.png", Path(__file__).resolve().parent / "battito_stelle.png"):
+                if p.exists():
+                    try:
+                        self._img_icona = tk.PhotoImage(file=str(p))
+                        self.iconphoto(True, self._img_icona)
+                    except tk.TclError:
+                        pass
+                    break
+
+        def _costruisci(self):
+            alto = ttk.Frame(self, padding=8)
+            alto.pack(fill="x")
+            EtichettaACapo(alto, text="Stelle da analizzare, una per riga: nome (es. «16 Cyg A»), «KIC 757137», "
+                                      "«TIC 261136679», coordinate in gradi («291.05 36.56») oppure una cartella con "
+                                      "file FITS di curve di luce.").pack(fill="x")
+            riga = ttk.Frame(alto)
+            riga.pack(fill="x", pady=(4, 0))
+            self.testo_stelle = tk.Text(riga, height=3, wrap="word", undo=True)
+            self.testo_stelle.pack(side="left", fill="both", expand=True)
+            self.testo_stelle.insert("1.0", self.cfg.get("ultime_stelle", "KIC 757137"))
+            col = ttk.Frame(riga)
+            col.pack(side="left", fill="y", padx=(8, 0))
+            esempi = ttk.Menubutton(col, text="Esempi ▾")
+            menu = tk.Menu(esempi, tearoff=False)
+            for etichetta, valore in ESEMPI:
+                menu.add_command(label=etichetta, command=lambda v=valore: self._aggiungi_esempio(v))
+            esempi["menu"] = menu
+            self.menu_esempi = menu
+            esempi.pack(fill="x")
+            self.b_analizza = ttk.Button(col, text="▶ Analizza", command=self.avvia)
+            self.b_analizza.pack(fill="x", pady=4)
+            self.b_ferma = ttk.Button(col, text="■ Ferma", command=self.interrompi, state="disabled")
+            self.b_ferma.pack(fill="x")
+
+            opz = ttk.LabelFrame(self, text="Opzioni", padding=6)
+            opz.pack(fill="x", padx=8)
+            self.opz = opz
+            elementi = [
+                (ttk.Label(opz, text="Missione:"), ttk.Combobox(opz, textvariable=self.missione, values=list(MISSIONI),
+                                                                 state="readonly", width=30)),
+                (ttk.Label(opz, text="Cadenza:"), ttk.Combobox(opz, textvariable=self.cadenza, values=list(CADENZE),
+                                                                state="readonly", width=42)),
+                (ttk.Label(opz, text="Teff a mano (K):"), ttk.Entry(opz, textvariable=self.teff, width=7)),
+                (ttk.Label(opz, text="[Fe/H] a mano:"), ttk.Entry(opz, textvariable=self.feh, width=6)),
+                (ttk.Checkbutton(opz, text="Età con le tracce MIST (110 MB la prima volta)", variable=self.con_eta), None),
+                (ttk.Checkbutton(opz, text="Suono della stella", variable=self.con_suono), None),
+                (ttk.Label(opz, text="Dimensione testo:"), ttk.Combobox(opz, textvariable=self.scala, values=SCALE,
+                                                                        state="readonly", width=6)),
+            ]
+            self.elementi_opz = elementi
+            for a, b in elementi:
+                for w in (a, b):
+                    if w is not None and isinstance(w, ttk.Combobox):
+                        w.bind("<<ComboboxSelected>>", self._combo_cambiata)
+            opz.bind("<Configure>", lambda e: self._disponi_opzioni())
+
+            self.pannelli = ttk.PanedWindow(self, orient="horizontal")
+            self.pannelli.pack(fill="both", expand=True, padx=8, pady=6)
+            sx = ttk.Frame(self.pannelli)
+            dx = ttk.Frame(self.pannelli)
+            self.pannelli.add(sx, weight=2)
+            self.pannelli.add(dx, weight=3)
+            ttk.Label(sx, text="Avanzamento e risultati").pack(anchor="w")
+            fr = ttk.Frame(sx)
+            fr.pack(fill="both", expand=True)
+            self.registro = tk.Text(fr, wrap="word", state="disabled")
+            sb = ttk.Scrollbar(fr, command=self.registro.yview)
+            self.registro.configure(yscrollcommand=sb.set)
+            sb.pack(side="right", fill="y")
+            self.registro.pack(side="left", fill="both", expand=True)
+
+            testa = ttk.Frame(dx)
+            testa.pack(fill="x")
+            ttk.Label(testa, text="Stella:").pack(side="left")
+            self.c_scelta = ttk.Combobox(testa, textvariable=self.scelta, state="readonly", values=[])
+            self.c_scelta.pack(side="left", fill="x", expand=True, padx=4)
+            self.c_scelta.bind("<<ComboboxSelected>>", lambda e: self.mostra(self.scelta.get()))
+            self.figura = Figure(figsize=(7, 5), dpi=100)
+            self.tela = FigureCanvasTkAgg(self.figura, master=dx)
+            self.barra = NavigationToolbar2Tk(self.tela, dx, pack_toolbar=False)
+            self.barra.update()
+            self.barra.pack(side="bottom", fill="x")
+            self.tela.get_tk_widget().pack(fill="both", expand=True)
+            self._figura_vuota()
+
+            basso = ttk.Frame(self, padding=(8, 0, 8, 6))
+            basso.pack(fill="x")
+            self.barra_av = ttk.Progressbar(basso, mode="determinate")
+            self.barra_av.pack(fill="x")
+            EtichettaACapo(basso, textvariable=self.stato).pack(fill="x", pady=(2, 4))
+            pulsanti = ttk.Frame(basso)
+            pulsanti.pack(fill="x")
+            self.b_ascolta = ttk.Button(pulsanti, text="♪ Ascolta la stella", command=self.ascolta, state="disabled")
+            self.b_pdf = ttk.Button(pulsanti, text="Apri la scheda PDF", command=self.apri_pdf, state="disabled")
+            self.b_cart = ttk.Button(pulsanti, text="Apri la cartella dei risultati", command=self.apri_cartella)
+            self.b_cambia = ttk.Button(pulsanti, text="Cambia cartella…", command=self.cambia_cartella)
+            self.b_guida = ttk.Button(pulsanti, text="Guida", command=self.guida)
+            for b in (self.b_ascolta, self.b_pdf, self.b_cart, self.b_cambia, self.b_guida):
+                b.pack(side="left", padx=(0, 6), pady=2)
+            self.l_cartella = EtichettaACapo(basso, text="")
+            self.l_cartella.pack(fill="x")
+            ttk.Label(basso, text=f"{TITOLO} – {M.FIRMA}", foreground="#666666").pack(anchor="e")
+            self._aggiorna_cartella()
+
+        def _disponi_opzioni(self):
+            """Mette le opzioni su più righe se la finestra è stretta (il testo non viene tagliato)."""
+            larg = max(self.opz.winfo_width() - 20, 200)
+            riga, x = 0, 0
+            col = 0
+            for a, b in self.elementi_opz:
+                wa = a.winfo_reqwidth() + (b.winfo_reqwidth() + 6 if b is not None else 0) + 18
+                if x > 0 and x + wa > larg:
+                    riga += 1
+                    x = 0
+                    col = 0
+                a.grid(row=riga, column=col, sticky="w", padx=(0, 4), pady=2)
+                if b is not None:
+                    b.grid(row=riga, column=col + 1, sticky="w", padx=(0, 14), pady=2)
+                col += 2
+                x += wa
+
+        def _combo_cambiata(self, _e=None):
+            self.applica_scala()
+
+        def _aggiungi_esempio(self, valore):
+            attuale = self.testo_stelle.get("1.0", "end").strip()
+            righe = [r for r in attuale.splitlines() if r.strip()]
+            if valore not in righe:
+                righe.append(valore)
+            self.testo_stelle.delete("1.0", "end")
+            self.testo_stelle.insert("1.0", "\n".join(righe))
+
+        def _aggiorna_cartella(self):
+            self.l_cartella.configure(text=f"Risultati in: {self.cartella}")
+
+        # ------------------------------------------------------------ dimensione del testo
+        def applica_scala(self):
+            try:
+                s = int(self.scala.get().split()[0]) / 100.0
+            except (ValueError, IndexError):
+                s = 1.5
+            base = max(8, round(10 * s))
+            for nome in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont",
+                         "TkSmallCaptionFont", "TkIconFont", "TkTooltipFont", "TkFixedFont"):
+                try:
+                    tkfont.nametofont(nome).configure(size=base)
+                except tk.TclError:
+                    pass
+            self.testo_stelle.configure(font="TkTextFont")
+            self.registro.configure(font="TkTextFont")
+            self.stile.configure("TButton", padding=(round(8 * s), round(4 * s)))
+            self.stile.configure("TCombobox", padding=round(3 * s))
+            self.option_add("*TCombobox*Listbox.font", "TkTextFont")
+            try:
+                self.menu_esempi.configure(font="TkMenuFont")
+            except tk.TclError:
+                pass
+            matplotlib.rcParams["font.size"] = 7.0 * s
+            self.after(50, self._disponi_opzioni)
+            if self.attuale:
+                self.mostra(self.attuale)
+            else:
+                self._figura_vuota()
+
+        # ------------------------------------------------------------ registro e stato
+        def scrivi(self, testo):
+            self.registro.configure(state="normal")
+            self.registro.insert("end", testo + "\n")
+            self.registro.see("end")
+            self.registro.configure(state="disabled")
+
+        def _leggi_coda(self):
+            try:
+                while True:
+                    tipo, dato = self.coda.get_nowait()
+                    if tipo == "log":
+                        self.scrivi(dato)
+                    elif tipo == "stato":
+                        self.stato.set(dato)
+                    elif tipo == "avanz":
+                        a, b, testo = dato
+                        self.barra_av.configure(maximum=max(b, 1), value=min(a, b))
+                        if testo:
+                            self.stato.set(testo)
+                    elif tipo == "risultato":
+                        self._nuovo_risultato(dato)
+                    elif tipo == "fine":
+                        self._fine(dato)
+            except queue.Empty:
+                pass
+            self.after(120, self._leggi_coda)
+
+        # ------------------------------------------------------------ analisi
+        def _opzioni(self):
+            teff = numero_utente(self.teff.get())
+            feh = numero_utente(self.feh.get())
+            if teff is not None and not (2500 <= teff <= 12000):
+                raise ValueError("la temperatura deve stare tra 2500 e 12000 K")
+            if feh is not None and not (-3 <= feh <= 1):
+                raise ValueError("[Fe/H] deve stare tra −3 e +1")
+            return {"missione": MISSIONI.get(self.missione.get(), "auto"),
+                    "cadenza": CADENZE.get(self.cadenza.get(), "auto"),
+                    "teff": teff, "feh": feh, "eta": self.con_eta.get(), "suono": self.con_suono.get(),
+                    "cartella": self.cartella}
+
+        def avvia(self):
+            if self.lavoro and self.lavoro.is_alive():
+                return
+            righe = [r.strip() for r in self.testo_stelle.get("1.0", "end").splitlines()
+                     if r.strip() and not r.strip().startswith("#")]
+            if not righe:
+                messaggio(self, "Nessuna stella", "Scrivi almeno una stella (o scegli un esempio dal menu «Esempi»).")
+                return
+            try:
+                opz = self._opzioni()
+            except ValueError as e:
+                messaggio(self, "Opzioni", f"Valore non valido: {e}.")
+                return
+            self._salva()
+            self.ferma.clear()
+            self.b_analizza.configure(state="disabled")
+            self.b_ferma.configure(state="normal")
+            self.barra_av.configure(value=0)
+            self.lavoro = threading.Thread(target=self._lavora, args=(righe, opz), daemon=True)
+            self.lavoro.start()
+
+        def _lavora(self, righe, opz):
+            fatti, errori = 0, 0
+            for i, r in enumerate(righe):
+                if self.ferma.is_set():
+                    break
+                self.coda.put(("log", f"\n══════ {i + 1}/{len(righe)}: {r} ══════"))
+                self.coda.put(("stato", f"Analizzo {r} ({i + 1} di {len(righe)})…"))
+                try:
+                    ris = M.analizza_stella(
+                        r, opz, log=lambda s: self.coda.put(("log", s)),
+                        avanzamento=lambda a, b, t="": self.coda.put(("avanz", (a, b, t))), ferma=self.ferma)
+                    self.coda.put(("risultato", ris))
+                    fatti += 1
+                except M.Interrotto:
+                    self.coda.put(("log", "Interrotto."))
+                    break
+                except Exception as e:
+                    errori += 1
+                    self.coda.put(("log", f"ERRORE con «{r}»: {type(e).__name__}: {e}"))
+                    self.coda.put(("log", "".join(traceback.format_exception(e)[-3:]).rstrip()))
+            self.coda.put(("fine", (fatti, errori, len(righe))))
+
+        def _nuovo_risultato(self, ris):
+            nome = f"{ris['nome']}  ({ris['chiave']})"
+            self.risultati[nome] = ris
+            if nome in self.ordine:
+                self.ordine.remove(nome)
+            self.ordine.append(nome)
+            # tiene in memoria al massimo 15 stelle con i dati completi
+            while len(self.ordine) > 15:
+                vecchio = self.ordine.pop(0)
+                self.risultati.pop(vecchio, None)
+            self.c_scelta.configure(values=self.ordine)
+            self.scelta.set(nome)
+            self.mostra(nome)
+            self.scrivi("— Riassunto (come nella scheda) —")
+            for r in M.testo_risultati_inglese(ris):
+                self.scrivi("   " + r)
+
+        def _fine(self, dato):
+            fatti, errori, tot = dato
+            self.b_analizza.configure(state="normal")
+            self.b_ferma.configure(state="disabled")
+            self.barra_av.configure(maximum=1, value=1 if fatti else 0)
+            self.stato.set(f"Finito: {fatti} stelle analizzate su {tot}" + (f", {errori} con errori" if errori else "")
+                           + f". Risultati in {self.cartella}")
+
+        def interrompi(self):
+            self.ferma.set()
+            self.stato.set("Interruzione richiesta: mi fermo appena possibile…")
+
+        # ------------------------------------------------------------ grafici
+        def _figura_vuota(self):
+            self.figura.clear()
+            a = self.figura.add_subplot(111)
+            a.text(0.5, 0.5, "Qui compariranno curva di luce, spettro,\nmodi di oscillazione e diagramma échelle",
+                   ha="center", va="center", transform=a.transAxes, color="#555555")
+            a.set_axis_off()
+            self.tela.draw_idle()
+
+        def mostra(self, nome):
+            ris = self.risultati.get(nome)
+            if not ris:
+                return
+            self.attuale = nome
+            try:
+                M.disegna_pannelli(self.figura, ris, compatto=True)
+                self.figura.suptitle(ris["nome"], fontweight="bold")
+                self.figura.tight_layout()
+            except Exception as e:
+                self.scrivi(f"(grafico non disegnato: {e})")
+            self.tela.draw_idle()
+            self.b_ascolta.configure(state="normal" if ris.get("wav") else "disabled")
+            self.b_pdf.configure(state="normal" if ris.get("pdf") else "disabled")
+
+        # ------------------------------------------------------------ pulsanti
+        def ascolta(self):
+            ris = self.risultati.get(self.attuale or "")
+            if not ris or not ris.get("wav"):
+                return
+            if self.suonando and self.suonando.poll() is None:
+                self.suonando.terminate()
+                self.suonando = None
+                self.b_ascolta.configure(text="♪ Ascolta la stella")
+                return
+            for prog in ("paplay", "pw-play", "aplay"):
+                if shutil.which(prog):
+                    self.suonando = subprocess.Popen([prog, str(ris["wav"])], env=ambiente_esterno(),
+                                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    self.b_ascolta.configure(text="■ Ferma il suono")
+                    self.after(500, self._controlla_suono)
+                    so = ris.get("suono") or {}
+                    if so:
+                        self.stato.set(f"Suono: curva di luce accelerata {so['k']:.3g} volte; νmax diventa una nota "
+                                       f"di {so['nota_hz']:.0f} Hz ({so['durata_s']:.0f} s).")
+                    return
+            apri_esterno(ris["wav"])
+
+        def _controlla_suono(self):
+            if self.suonando and self.suonando.poll() is None:
+                self.after(500, self._controlla_suono)
+            else:
+                self.b_ascolta.configure(text="♪ Ascolta la stella")
+
+        def apri_pdf(self):
+            ris = self.risultati.get(self.attuale or "")
+            if ris and ris.get("pdf"):
+                apri_esterno(ris["pdf"])
+
+        def apri_cartella(self):
+            self.cartella.mkdir(parents=True, exist_ok=True)
+            ris = self.risultati.get(self.attuale or "")
+            apri_esterno(ris["cartella"] if ris and ris.get("cartella") else self.cartella)
+
+        def cambia_cartella(self):
+            nuova = None
+            if shutil.which("zenity") and not sys.platform.startswith("win"):
+                try:
+                    r = subprocess.run(["zenity", "--file-selection", "--directory",
+                                        "--title=Cartella per i risultati", f"--filename={self.cartella}/"],
+                                       capture_output=True, text=True, env=ambiente_esterno(), timeout=600)
+                    if r.returncode == 0 and r.stdout.strip():
+                        nuova = r.stdout.strip()
+                    elif r.returncode == 1:
+                        return
+                except Exception:
+                    nuova = None
+            if nuova is None:
+                from tkinter import filedialog
+                nuova = filedialog.askdirectory(parent=self, initialdir=str(self.cartella), title="Cartella per i risultati")
+            if nuova:
+                self.cartella = Path(nuova)
+                self._aggiorna_cartella()
+                self._salva()
+
+        def guida(self):
+            testo = None
+            for p in (QUI / "LEGGIMI.txt", Path(__file__).resolve().parent / "LEGGIMI.txt"):
+                if p.exists():
+                    testo = p.read_text(encoding="utf-8")
+                    break
+            messaggio(self, "Guida", testo or __doc__, larga=True)
+
+        def _salva(self):
+            self.cfg.update({"scala": self.scala.get(), "missione": self.missione.get(), "cadenza": self.cadenza.get(),
+                             "eta": self.con_eta.get(), "suono": self.con_suono.get(), "cartella": str(self.cartella),
+                             "ultime_stelle": self.testo_stelle.get("1.0", "end").strip()})
+            salva_config(self.cfg)
+
+        def chiudi(self):
+            if self.lavoro and self.lavoro.is_alive():
+                self.ferma.set()
+            if self.suonando and self.suonando.poll() is None:
+                self.suonando.terminate()
+            self._salva()
+            self.destroy()
+
+    def messaggio(padre, titolo, testo, larga=False):
+        """Finestra di messaggio ridimensionabile con il testo che va a capo."""
+        w = tk.Toplevel(padre)
+        w.title(titolo)
+        w.transient(padre)
+        fr = ttk.Frame(w, padding=10)
+        fr.pack(fill="both", expand=True)
+        t = tk.Text(fr, wrap="word", height=22 if larga else 6, width=90 if larga else 60, font="TkTextFont",
+                    relief="flat", background=padre.cget("background") if not larga else "white")
+        sb = ttk.Scrollbar(fr, command=t.yview)
+        t.configure(yscrollcommand=sb.set)
+        t.insert("1.0", testo)
+        t.configure(state="disabled")
+        ttk.Button(fr, text="OK", command=w.destroy).pack(side="bottom", pady=(8, 0))
+        if larga:
+            sb.pack(side="right", fill="y")
+        t.pack(side="left", fill="both", expand=True)
+        w.bind("<Escape>", lambda e: w.destroy())
+        return w
+
+    return App, messaggio
+
+
+def avvia_finestra():
+    import tkinter as tk
+    from tkinter import ttk, font as tkfont
+    App, _ = crea_app(tk, ttk, tkfont)
+    app = App()
+    app.mainloop()
+
+
+# =============================================================================
+# RIGA DI COMANDO
+# =============================================================================
+def analizza_da_terminale(argomenti):
+    opz = {"missione": "auto", "cadenza": "auto", "teff": None, "feh": None, "eta": True, "suono": True}
+    stelle = []
+    i = 0
+    while i < len(argomenti):
+        a = argomenti[i]
+        if a == "--missione":
+            opz["missione"] = argomenti[i + 1]
+            i += 1
+        elif a == "--cadenza":
+            opz["cadenza"] = argomenti[i + 1]
+            i += 1
+        elif a == "--teff":
+            opz["teff"] = numero_utente(argomenti[i + 1])
+            i += 1
+        elif a == "--feh":
+            opz["feh"] = numero_utente(argomenti[i + 1])
+            i += 1
+        elif a == "--cartella":
+            opz["cartella"] = Path(argomenti[i + 1]).expanduser()
+            i += 1
+        elif a == "--senza-eta":
+            opz["eta"] = False
+        elif a == "--senza-suono":
+            opz["suono"] = False
+        else:
+            stelle.append(a)
+        i += 1
+    errori = 0
+    for s in stelle:
+        print(f"\n══════ {s} ══════", flush=True)
+        try:
+            ris = M.analizza_stella(s, opz, log=lambda t: print(t, flush=True))
+            print("— Summary —")
+            for r in M.testo_risultati_inglese(ris):
+                print("   " + r)
+        except Exception as e:
+            errori += 1
+            print(f"ERRORE: {type(e).__name__}: {e}")
+            traceback.print_exc()
+    return 1 if errori else 0
+
+
+def diagnostica():
+    """Prova gli archivi in rete con KIC 757137 (gigante di Yu+2018: νmax 29,99, Δν 3,399)."""
+    righe = []
+
+    def scrivi(t):
+        print(t, flush=True)
+        righe.append(t)
+
+    scrivi(f"{TITOLO} – diagnostica di rete – {time.strftime('%d/%m/%Y %H:%M:%S')}")
+    prove = []
+
+    def prova(nome, f):
+        t0 = time.time()
+        try:
+            nota = f()
+            prove.append(True)
+            scrivi(f"[ok] {nome} ({time.time() - t0:.1f} s) {nota or ''}")
+        except Exception as e:
+            prove.append(False)
+            scrivi(f"[ERRORE] {nome} ({time.time() - t0:.1f} s) {type(e).__name__}: {e}")
+
+    info = {}
+
+    def tic():
+        info.update(M.risolvi_stella("KIC 757137", log=scrivi))
+        return f"TIC {info.get('tic')}, Teff {info['riga_tic'].get('Teff')}"
+    prova("MAST: catalogo TIC (KIC 757137)", tic)
+    prova("MAST: risolutore dei nomi (16 Cyg A)", lambda: "RA %.4f Dec %.4f" % M.risolvi_nome("16 Cyg A"))
+
+    elenco = []
+
+    def kep():
+        elenco.extend(M.elenca_curve(info, "kepler", "lunga", log=scrivi))
+        if not elenco:
+            raise RuntimeError("nessun file")
+        return f"{len(elenco)} file"
+    prova("MAST: elenco curve Kepler", kep)
+
+    def scar():
+        p = M.scarica(elenco[0])
+        return f"{p.name} {p.stat().st_size} byte"
+    prova("MAST: scaricamento di un file", scar)
+    def cataloghi():
+        c = M.cerca_cataloghi(757137, log=scrivi)
+        if not c:
+            raise RuntimeError("nessun catalogo")
+        return ", ".join(f"{k}: νmax {v.get('numax')} Δν {v.get('dnu')}" for k, v in c.items())
+    prova("VizieR Harvard: APOKASC-3/APOKASC-2/Yu+2018", cataloghi)
+
+    def gaia():
+        g = M.gaia_dr3(info, log=scrivi)
+        if not g:
+            raise RuntimeError("nessuna riga")
+        return f"source_id {g.get('source_id')}, Teff GSP-Phot {g.get('teff_gspphot')}"
+    prova("Gaia DR3: archivio ESA", gaia)
+
+    def mist():
+        b = M.richiesta(M.MIST_URL.format(feh="p0.00"), intestazioni={"Range": "bytes=0-1023"}, tempo=60)
+        return f"{len(b)} byte ricevuti"
+    prova("MIST: tracce evolutive", mist)
+    ok = sum(prove)
+    scrivi(f"\n{ok}/{len(prove)} prove riuscite." + ("  TUTTO OK" if ok == len(prove) else ""))
+    try:
+        Path("diagnostica.txt").write_text("\n".join(righe) + "\n", encoding="utf-8")
+        print(f"Scritto {Path('diagnostica.txt').resolve()}")
+    except OSError:
+        pass
+    return 0 if ok == len(prove) else 1
+
+
+# =============================================================================
+# AUTOTEST (senza rete)
+# =============================================================================
+def autotest(con_finestra=True):
+    import numpy as np
+    import prova_sintetica as P
+    esiti = []
+
+    def controlla(nome, cond, nota=""):
+        esiti.append(bool(cond))
+        print(f"[{'ok' if cond else 'ERRORE'}] {nome} {nota}", flush=True)
+
+    def prova(nome, f):
+        try:
+            f()
+        except Exception as e:
+            esiti.append(False)
+            print(f"[ERRORE] {nome}: {type(e).__name__}: {e}", flush=True)
+            traceback.print_exc()
+
+    print(f"{TITOLO} – autotest – Python {sys.version.split()[0]}", flush=True)
+    tmp = Path(tempfile.mkdtemp(prefix="battito_autotest_"))
+    M.CACHE = tmp / "cache"
+
+    # niente rete durante l'autotest
+    def senza_rete(*a, **k):
+        raise OSError("rete disattivata nell'autotest")
+    vecchia_richiesta, vecchio_urlopen = M.richiesta, M.urllib.request.urlopen
+    M.richiesta = senza_rete
+    M.urllib.request.urlopen = senza_rete
+
+    def t_nomi():
+        c = [("KIC 757137", "kic", 757137), ("kplr000757137", "kic", 757137), ("TIC 261136679", "tic", 261136679),
+             ("291.05 36.56", "coord", (291.05, 36.56)), ("16 Cyg A", "nome", "16 Cyg A")]
+        for testo, tipo, val in c:
+            x = M.interpreta_testo(testo)
+            controlla(f"nome «{testo}»", x["tipo"] == tipo and x["valore"] == val, str(x))
+    prova("nomi", t_nomi)
+
+    def t_scala():
+        s = M.relazioni_scala(M.NUMAX_SOLE, 30, M.DNU_SOLE, 0.1, M.TEFF_SOLE, 50)
+        controlla("relazioni di scala sul Sole", abs(s["M"] - 1) < 1e-9 and abs(s["R"] - 1) < 1e-9
+                  and abs(s["logg"] - M.LOGG_SOLE) < 1e-9)
+    prova("scala", t_scala)
+
+    def t_spettro():
+        rng = np.random.default_rng(0)
+        dt = 1765.46 / 86400
+        t = np.arange(6000) * dt + 0.4 * dt * np.sin(np.arange(6000) / 300.0)
+        t = t[rng.random(6000) > 0.1]
+        x = 100 * np.sin(2 * np.pi * (250e-6 * 86400) * t) + rng.normal(0, 30, t.size)
+        f, p, nyq, ris = M.spettro_potenza(t, x, dt)
+        err = 0
+        for nu in (100.0, 250.0, 270.0):
+            i = np.argmin(abs(f - nu))
+            fd = f[i] * 0.0864
+            X = np.sum(x * np.exp(-2j * np.pi * fd * t))
+            pd = 2 * abs(X) ** 2 * dt * 86400 / x.size * 1e-6
+            err = max(err, abs(p[i] / pd - 1))
+        controlla("spettro = DFT esatta sui tempi veri", err < 1e-6, f"(errore relativo {err:.1e})")
+    prova("spettro", t_spettro)
+
+    def t_stelle():
+        for nm, dn, dts, giorni, W in ((30, 3.4, 1765.46, 1460, 20), (8, 1.3, 1765.46, 1460, 20),
+                                       (2200, 103, 58.85, 120, 2)):
+            t, x, dt = P.curva_simulata(nm, dn, dt_s=dts, giorni=giorni, W=W)
+            f, p, nyq, ris = M.spettro_potenza(t, x, dt)
+            a = M.analizza_spettro(f, p, nyq, ris, sovr=2, n_mc=15)
+            ok = a.get("rilevato") and abs(a["numax"] / nm - 1) < 0.10 and abs(a["dnu"] / dn - 1) < 0.02
+            controlla(f"stella simulata νmax {nm}, Δν {dn}", ok,
+                      f"→ νmax {a.get('numax', 0):.2f} ± {a.get('e_numax', 0):.2f}, Δν {a.get('dnu', 0):.3f} ± {a.get('e_dnu', 0):.3f}")
+        rng = np.random.default_rng(5)
+        t = np.arange(70000) * 1765.46 / 86400
+        f, p, nyq, ris = M.spettro_potenza(t, rng.normal(0, 50, t.size), 1765.46 / 86400)
+        a = M.analizza_spettro(f, p, nyq, ris, sovr=2, n_mc=5)
+        controlla("solo rumore: nessuna oscillazione inventata", not a.get("rilevato"))
+    prova("stelle simulate", t_stelle)
+
+    def t_vizier():
+        campione = ("#RESOURCE=yCat_2361\n#Name: J/ApJS/236/42\n#Title: Asteroseismology\n#Table\tJ_ApJS_236_42_giants:\n"
+                    "#Name: J/ApJS/236/42/giants\n#Title: Red giants\n"
+                    "KIC\tnumax\tDelnu\tTeff\n \tuHz\tuHz\tK\n--------\t------\t-----\t----\n"
+                    "757137\t29.99\t3.399\t4751\n\n")
+        tab = M.leggi_tsv_vizier(campione)
+        r = tab[0][2][0] if tab and tab[0][2] else {}
+        controlla("lettura delle tabelle VizieR", tab[0][0] == "J/ApJS/236/42/giants" and r.get("numax") == "29.99", str(r))
+    prova("vizier", t_vizier)
+
+    def crea_mist_finta():
+        import io as _io
+        import tarfile as _tar
+        intest = ("# MIST version number  = 1.2\n# EEPs: 1 202\n#    1     2    3    4    5    6\n"
+                  "#  star_age  star_mass  log_Teff  log_g  log_R  phase\n")
+        buf = _io.BytesIO()
+        with _tar.open(fileobj=buf, mode="w:xz") as tf:
+            for mi in np.arange(0.6, 4.01, 0.1):
+                tms = 10e9 * mi ** -2.5
+                age = np.concatenate([np.linspace(1e7, tms, 200), tms + np.linspace(1, 0.15 * tms, 300)])
+                R = np.concatenate([np.linspace(0.9, 1.5, 200) * mi ** 0.8, np.geomspace(1.5 * mi ** 0.8, 150, 300)])
+                T = np.minimum(np.concatenate([np.full(200, 5777 * mi ** 0.5), np.linspace(5777 * mi ** 0.5, 4000, 300)]), 9000)
+                g = 4.438 + np.log10(mi / R ** 2)
+                ph = np.concatenate([np.zeros(200), np.full(300, 2)])
+                txt = intest + "\n".join(f"{a:.6e} {mi:.4f} {np.log10(tt):.5f} {gg:.5f} {np.log10(r):.5f} {pp:.0f}"
+                                         for a, tt, gg, r, pp in zip(age, T, g, R, ph))
+                b = txt.encode()
+                ti = _tar.TarInfo(f"MIST_v1.2_feh_p0.00_afe_p0.0_vvcrit0.4_EEPS/{int(round(mi * 100)):05d}M.track.eep")
+                ti.size = len(b)
+                tf.addfile(ti, _io.BytesIO(b))
+        d = M.CACHE / "mist"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "MIST_v1.2_feh_p0.00_afe_p0.0_vvcrit0.4_EEPS.txz").write_bytes(buf.getvalue())
+
+    def t_mist():
+        crea_mist_finta()
+        g = M.griglia_mist(0.02, log=lambda s: None)
+        controlla("tracce MIST: lettura del pacchetto .txz", g["m_ini"].size > 5000 and abs(g["feh_griglia"]) < 1e-9,
+                  f"({g['m_ini'].size} punti)")
+        # stella sulla griglia: 1,2 M☉ sul ramo delle giganti
+        sel = (np.abs(g["m_ini"] - 1.2) < 1e-3) & (g["phase"] == 2)
+        j = np.nonzero(sel)[0][150]
+        T = 10 ** float(g["logT"][j])
+        nm = M.NUMAX_SOLE * 10 ** (float(g["logg"][j]) - M.LOGG_SOLE) * (T / M.TEFF_SOLE) ** -0.5
+        dn = M.DNU_SOLE * (float(g["mass"][j]) / (10 ** float(g["logR"][j])) ** 3) ** 0.5
+        e = M.eta_da_griglia(g, nm, nm * 0.01, dn, dn * 0.005, T, 60)
+        controlla("età dalla griglia (stella simulata di 1,2 M☉)", e and abs(e["massa"] - 1.2) < 0.15
+                  and abs(e["eta"] - float(g["age"][j]) / 1e9) < 0.35 * float(g["age"][j]) / 1e9,
+                  f"→ M {e['massa']:.2f}, età {e['eta']:.2f} Gyr (vera {float(g['age'][j]) / 1e9:.2f})" if e else "")
+    prova("mist", t_mist)
+
+    risultato = {}
+
+    def t_completo():
+        try:
+            from astropy.io import fits
+        except ImportError:
+            controlla("analisi completa da file FITS (astropy assente: saltata)", True)
+            return
+        t, x, dt = P.curva_simulata(30, 3.4, giorni=1460)
+        fl = P.flusso_kepler(t, x)
+        d = tmp / "fits"
+        d.mkdir()
+        for i, j in enumerate(np.array_split(np.arange(t.size), 16)):
+            h0 = fits.PrimaryHDU()
+            h0.header.update({"TELESCOP": "Kepler", "OBJECT": "KIC 999", "KEPLERID": 999, "TEFF": 4750,
+                              "LOGG": 2.5, "FEH": 0.0, "RADIUS": 12.0, "QUARTER": i})
+            q = np.zeros(j.size, np.int32)
+            q[::400] = 32
+            cols = [fits.Column("TIME", "D", array=t[j]), fits.Column("PDCSAP_FLUX", "E", array=fl[j]),
+                    fits.Column("SAP_QUALITY", "J", array=q), fits.Column("QUALITY", "J", array=q)]
+            fits.HDUList([h0, fits.BinTableHDU.from_columns(cols, name="LIGHTCURVE")]).writeto(d / f"kplr000000999-q{i:02d}_llc.fits")
+        c = M.leggi_curva(d / "kplr000000999-q03_llc.fits")
+        controlla("lettura di una curva di luce FITS", c["t"].size > 1000 and c["info"]["teff"] == 4750)
+        ris = M.analizza_stella(str(d), {"cartella": tmp / "risultati", "eta": True, "suono": True},
+                                log=lambda s: None)
+        an = ris["analisi"]
+        controlla("analisi completa (curve FITS simulate)", an.get("rilevato") and abs(an["numax"] / 30 - 1) < 0.1
+                  and abs(an["dnu"] / 3.4 - 1) < 0.02, f"→ νmax {an.get('numax', 0):.2f}, Δν {an.get('dnu', 0):.4f}")
+        controlla("massa e raggio (Teff dall'intestazione FITS)", ris.get("scala") and 1.0 < ris["scala"]["M"] < 2.5)
+        controlla("età MIST", ris.get("eta") is not None)
+        pdf, png, wav = ris["pdf"], ris["png"], ris.get("wav")
+        controlla("scheda PDF e PNG", pdf.stat().st_size > 30000 and png.stat().st_size > 30000,
+                  f"({pdf.stat().st_size} e {png.stat().st_size} byte)")
+        import wave as _w
+        with _w.open(str(wav)) as w:
+            durata = w.getnframes() / w.getframerate()
+        controlla("suono WAV", 3 < durata <= 31, f"({durata:.1f} s)")
+        controlla("CSV", (ris["cartella"] / f"{ris['chiave']}_results.csv").exists()
+                  and (tmp / "risultati" / "all_results.csv").exists())
+        risultato["ris"] = ris
+    prova("analisi completa", t_completo)
+
+    M.richiesta, M.urllib.request.urlopen = vecchia_richiesta, vecchio_urlopen
+
+    def t_finestra():
+        if not con_finestra:
+            return
+        if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY") or sys.platform.startswith("win")):
+            controlla("finestra (nessuno schermo: saltata)", True)
+            return
+        import tkinter as tk
+        from tkinter import ttk, font as tkfont
+        global CONFIG
+        vecchio = CONFIG
+        CONFIG = tmp / "config.json"
+        try:
+            App, messaggio = crea_app(tk, ttk, tkfont)
+            app = App()
+            app.update()
+            controlla("finestra aperta", app.winfo_exists(), f"(classe {app.winfo_class()})")
+            controlla("classe della finestra per l'icona", app.winfo_class() == "Battitostelle", app.winfo_class())
+            if risultato.get("ris"):
+                app._nuovo_risultato(risultato["ris"])
+                app.update()
+            for s in ("100 %", "200 %", "150 %"):
+                app.scala.set(s)
+                app.applica_scala()
+                app.update()
+            controlla("grafico e barra di matplotlib", app.barra.winfo_exists() and len(app.figura.axes) >= 1,
+                      f"({len(app.figura.axes)} grafici)")
+            w = messaggio(app, "Prova", "Messaggio di prova con un testo abbastanza lungo da andare a capo. " * 4)
+            app.update()
+            w.destroy()
+            app.after(2500, app.destroy)
+            app.mainloop()
+            controlla("finestra chiusa senza errori", True)
+        finally:
+            CONFIG = vecchio
+    prova("finestra", t_finestra)
+
+    ok = sum(esiti)
+    print(f"\n{ok}/{len(esiti)} prove superate." + ("  TUTTO OK" if ok == len(esiti) else "  CI SONO ERRORI"), flush=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+    return 0 if ok == len(esiti) else 1
+
+
+def main():
+    a = sys.argv[1:]
+    if "--versione" in a:
+        print(TITOLO)
+        return 0
+    if "--autotest" in a:
+        return autotest(con_finestra="--senza-finestra" not in a)
+    if "--diagnostica" in a:
+        return diagnostica()
+    if "--analizza" in a:
+        return analizza_da_terminale([x for x in a if x != "--analizza"])
+    avvia_finestra()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

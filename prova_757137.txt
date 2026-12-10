@@ -1,0 +1,29 @@
+
+══════ KIC 757137 ══════
+1/6  Cerco la stella…
+   KIC 757137: KIC 757137, TIC 122785350, Tmag 8.4594, Teff (TIC) 4732
+2/6  Cerco le curve di luce su MAST…
+   Kepler: 1 serie a 30 min, 0 serie a 1 min
+   17 file (Kepler, 1765 s), 7.4 MB (quelli già scaricati restano in cache)
+3/6  Pulisco e unisco le curve di luce…
+   64792 punti su 1459 giorni, cadenza 1765 s, dispersione 607 ppm
+4/6  Calcolo lo spettro di potenza e cerco νmax e Δν…
+   νmax = 29.932 ± 0.339 µHz,  Δν = 3.3909 ± 0.0102 µHz (oscillazioni: SICURO; pettine z = 7.2, eccesso z = 94.1)
+5/6  Temperatura, metallicità, cataloghi e relazioni di scala…
+   Teff = 4566 ± 100 K (Gaia DR3 GSP-Spec), [Fe/H] = -0.19 (Gaia DR3 GSP-Spec)
+   M = 1.61 ± 0.08 M☉, R = 13.67 ± 0.23 R☉, log g = 2.373, ρ = 0.00063 ρ☉
+6/6  Età, suono e scheda…
+   MIST: scarico le tracce [Fe/H] = -0.25 (circa 110 MB, solo la prima volta)…
+   MIST: estraggo le tracce da 0,6 a 4 masse solari…
+   età 2.20 (+0.31 −0.53) miliardi di anni, M = 1.52 M☉ (MIST, [Fe/H] -0.25)
+   Fatto in 86 s → /home/edo/Scrivania/Astronomia/Battito_stelle/KIC_757137
+— Summary —
+   KIC 757137   (KIC 757137)
+   Data: Kepler 29.4-min cadence, 17 files, 64792 points over 1459 days; Nyquist 283 µHz, resolution 0.008 µHz
+   νmax = 29.932 ± 0.339 µHz     Δν = 3.3909 ± 0.0102 µHz
+   Detection: YES (comb z = 7.2, power excess z = 94.1, mean S/B at νmax 3.52), amplitude ≈ 63 ppm
+   Teff = 4566 ± 100 K (Gaia DR3 GSP-Spec);  [Fe/H] = -0.19 (Gaia DR3 GSP-Spec)
+   Scaling relations (uncorrected): M = 1.61 ± 0.08 M☉, R = 13.67 ± 0.23 R☉, log g = 2.373 ± 0.007, ρ = 0.00063 ρ☉, L = 72.9 L☉
+   MIST grid ([Fe/H] = -0.25): age = 2.20 +0.31 −0.53 Gyr, M = 1.52 ± 0.11 M☉, R = 13.25 ± 0.33 R☉
+   Phase probabilities: main sequence 0%, red-giant branch 97%, core-helium burning (red clump) 3%
+   Sound: light curve sped up 7.34e+06 times, νmax → 220 Hz (17 s)
