@@ -1,4 +1,4 @@
-IL BATTITO DELLE STELLE 1.8 – astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.9 – astrosismologia con Kepler e TESS
 © 2026 Edoardo Battistel
 
 CHE COSA FA
@@ -28,6 +28,9 @@ COME SI USA
    con i dati a 30 min (limite 283 µHz) non si vedono.
  - Teff e [Fe/H] a mano: se li scrivi, hanno la precedenza su quelli dei cataloghi.
  - Dimensione testo: da 100 % a 200 % (si ricorda la scelta).
+ - Due schede: «Stelle e risultati» (stelle, opzioni, registro) e «Grafici» (un grafico alla volta,
+   grande: Curva di luce, Spettro, Modi attorno a νmax, Diagramma échelle, Autocorrelazione, Tutti
+   insieme). Finita un'analisi, il programma passa da solo ai grafici.
  - Sotto il grafico: «Vista iniziale», «Indietro», «Avanti», «Sposta», «Ingrandisci un riquadro»,
    «Salva immagine…».
  - «Ascolta la stella»: la curva di luce viene filtrata attorno a νmax e accelerata finché νmax diventa
@@ -116,3 +119,10 @@ NOVITÀ DELLA 1.8 (19/11/2026)
  - Opzioni: ogni opzione (etichetta + comando) va a capo intera; nella 1.7 «Teff a mano» restava
    tagliato a destra accanto alla tendina della cadenza. Testi delle tendine più corti; la spunta
    «Età con MIST» scarica circa 110 MB la prima volta per ogni metallicità.
+
+NOVITÀ DELLA 1.9 (19/11/2026)
+ - Due schede: «Stelle e risultati» e «Grafici», con un grafico alla volta a tutta grandezza (idea di
+   Edoardo: nella 1.8 a 200 % il grafico spariva). Il grafico scelto si ricorda.
+ - Scritte del grafico in proporzione alla densità vera dello schermo (prima erano minuscole).
+ - Comandi in fila disposti a coordinate calcolate: non possono più uscire dalla finestra; la zona in
+   basso resta sempre visibile.

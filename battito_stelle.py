@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.8 - astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.9 - astrosismologia con Kepler e TESS
 ==============================================================
 © 2026 Edoardo Battistel
 
@@ -51,6 +51,8 @@ MISSIONI = {"Automatica": "auto", "Solo Kepler": "kepler", "Solo TESS": "tess"}
 CADENZE = {"Automatica": "auto", "Lunga (30 min, giganti)": "lunga",
            "Corta (1-2 min, tipo Sole)": "corta", "TESS 20 s": "veloce"}
 SCALE = [f"{p} %" for p in range(100, 210, 10)]
+GRAFICI = [("lc", "Curva di luce"), ("ps", "Spettro"), ("zm", "Modi attorno a νmax"),
+           ("ec", "Diagramma échelle"), ("acf", "Autocorrelazione"), ("tutti", "Tutti insieme")]
 
 
 def leggi_config():
@@ -181,6 +183,7 @@ def crea_app(tk, ttk, tkfont):
             self.con_suono = tk.BooleanVar(value=self.cfg.get("suono", True))
             self.stato = tk.StringVar(value="Pronto. Scrivi una stella (o scegli un esempio) e premi «Analizza».")
             self.scelta = tk.StringVar(value="")
+            self.quale = self.cfg.get("grafico", "ps") if self.cfg.get("grafico") in dict(GRAFICI) else "ps"
             self._costruisci()
             self.applica_scala()
             self.protocol("WM_DELETE_WINDOW", self.chiudi)
@@ -213,14 +216,41 @@ def crea_app(tk, ttk, tkfont):
                     break
 
         def _costruisci(self):
-            alto = ttk.Frame(self, padding=8)
-            alto.pack(fill="x")
-            EtichettaACapo(alto, text="Stelle da analizzare, una per riga: nome (es. «16 Cyg A»), «KIC 757137», "
+            # in basso (sempre visibile): avanzamento, stato, pulsanti, cartella, firma
+            basso = ttk.Frame(self, padding=(8, 0, 8, 6))
+            basso.pack(side="bottom", fill="x")
+            self.barra_av = ttk.Progressbar(basso, mode="determinate")
+            self.barra_av.pack(fill="x")
+            EtichettaACapo(basso, textvariable=self.stato).pack(fill="x", pady=(2, 4))
+            pulsanti = RigaACapo(basso)
+            pulsanti.pack(fill="x")
+            self.riga_pulsanti = pulsanti
+            self.b_ascolta = ttk.Button(pulsanti, text="Ascolta la stella", command=self.ascolta, state="disabled")
+            self.b_pdf = ttk.Button(pulsanti, text="Apri la scheda PDF", command=self.apri_pdf, state="disabled")
+            self.b_cart = ttk.Button(pulsanti, text="Apri la cartella dei risultati", command=self.apri_cartella)
+            self.b_cambia = ttk.Button(pulsanti, text="Cambia cartella…", command=self.cambia_cartella)
+            self.b_guida = ttk.Button(pulsanti, text="Guida", command=self.guida)
+            for b_ in (self.b_ascolta, self.b_pdf, self.b_cart, self.b_cambia, self.b_guida):
+                pulsanti.aggiungi(b_)
+            self.l_cartella = EtichettaACapo(basso, text="")
+            self.l_cartella.pack(fill="x")
+            ttk.Label(basso, text=f"{TITOLO} – {M.FIRMA}", foreground="#666666").pack(anchor="e")
+
+            # due schede: stelle, opzioni e registro / un grafico alla volta, grande
+            self.schede = ttk.Notebook(self)
+            self.schede.pack(fill="both", expand=True, padx=8, pady=(6, 4))
+            pag1 = ttk.Frame(self.schede, padding=6)
+            pag2 = ttk.Frame(self.schede, padding=6)
+            self.schede.add(pag1, text="Stelle e risultati")
+            self.schede.add(pag2, text="Grafici")
+            self.pag_stelle, self.pag_grafici = pag1, pag2
+
+            EtichettaACapo(pag1, text="Stelle da analizzare, una per riga: nome (es. «16 Cyg A»), «KIC 757137», "
                                       "«TIC 261136679», coordinate in gradi («291.05 36.56») oppure una cartella con "
                                       "file FITS di curve di luce.").pack(fill="x")
-            riga = ttk.Frame(alto)
+            riga = ttk.Frame(pag1)
             riga.pack(fill="x", pady=(4, 0))
-            self.testo_stelle = tk.Text(riga, height=3, width=20, wrap="word", undo=True)
+            self.testo_stelle = tk.Text(riga, height=2, width=20, wrap="word", undo=True)
             self.testo_stelle.pack(side="left", fill="both", expand=True)
             self.testo_stelle.insert("1.0", self.cfg.get("ultime_stelle", "KIC 757137"))
             col = ttk.Frame(riga)
@@ -237,8 +267,8 @@ def crea_app(tk, ttk, tkfont):
             self.b_ferma = ttk.Button(col, text="Ferma", command=self.interrompi, state="disabled")
             self.b_ferma.pack(fill="x")
 
-            opz = ttk.LabelFrame(self, text="Opzioni", padding=6)
-            opz.pack(fill="x", padx=8)
+            opz = ttk.LabelFrame(pag1, text="Opzioni", padding=6)
+            opz.pack(fill="x", pady=(6, 0))
             self.opz = opz
             # ogni opzione (etichetta + comando) sta in un suo riquadro; i riquadri vanno a capo
             riga_opz = RigaACapo(opz, spazio=14)
@@ -262,40 +292,41 @@ def crea_app(tk, ttk, tkfont):
                                                        state="readonly", width=20))
             opzione("Teff a mano (K):", lambda f: ttk.Entry(f, textvariable=self.teff, width=7))
             opzione("[Fe/H] a mano:", lambda f: ttk.Entry(f, textvariable=self.feh, width=6))
-            opzione(None, lambda f: ttk.Checkbutton(f, text="Età con MIST",
-                                                    variable=self.con_eta))
+            opzione(None, lambda f: ttk.Checkbutton(f, text="Età con MIST", variable=self.con_eta))
             opzione(None, lambda f: ttk.Checkbutton(f, text="Suono della stella", variable=self.con_suono))
             opzione("Dimensione testo:", lambda f: ttk.Combobox(f, textvariable=self.scala, values=SCALE,
                                                                 state="readonly", width=6))
 
-            self.pannelli = ttk.PanedWindow(self, orient="horizontal")
-            sx = ttk.Frame(self.pannelli)
-            dx = ttk.Frame(self.pannelli)
-            self.pannelli.add(sx, weight=2)
-            self.pannelli.add(dx, weight=3)
-            self._larg_pannelli = None
-            self.pannelli.bind("<Configure>", self._divisore)
-            ttk.Label(sx, text="Avanzamento e risultati").pack(anchor="w")
-            fr = ttk.Frame(sx)
+            ttk.Label(pag1, text="Avanzamento e risultati").pack(anchor="w", pady=(6, 0))
+            fr = ttk.Frame(pag1)
             fr.pack(fill="both", expand=True)
-            self.registro = tk.Text(fr, wrap="word", state="disabled", width=20, height=8)
+            self.registro = tk.Text(fr, wrap="word", state="disabled", width=20, height=4)
             sb = ttk.Scrollbar(fr, command=self.registro.yview)
             self.registro.configure(yscrollcommand=sb.set)
             sb.pack(side="right", fill="y")
             self.registro.pack(side="left", fill="both", expand=True)
 
-            testa = ttk.Frame(dx)
+            # scheda dei grafici
+            testa = ttk.Frame(pag2)
             testa.pack(fill="x")
             ttk.Label(testa, text="Stella:").pack(side="left")
             self.c_scelta = ttk.Combobox(testa, textvariable=self.scelta, state="readonly", values=[])
             self.c_scelta.pack(side="left", fill="x", expand=True, padx=4)
             self.c_scelta.bind("<<ComboboxSelected>>", lambda e: self.mostra(self.scelta.get()))
+            scelta_g = RigaACapo(pag2, spazio=4)
+            scelta_g.pack(fill="x", pady=(4, 0))
+            self.riga_grafici = scelta_g
+            self.pulsanti_quale = {}
+            for chiave, testo in GRAFICI:
+                p = ttk.Button(scelta_g, text=testo, command=lambda k=chiave: self._scegli_grafico(k))
+                scelta_g.aggiungi(p)
+                self.pulsanti_quale[chiave] = p
             self.figura = Figure(figsize=(7, 5), dpi=100)
-            self.tela = FigureCanvasTkAgg(self.figura, master=dx)
+            self.tela = FigureCanvasTkAgg(self.figura, master=pag2)
             # la barra di matplotlib (icone minuscole) non si mostra: la comandano pulsanti italiani
-            self.barra = NavigationToolbar2Tk(self.tela, dx, pack_toolbar=False)
+            self.barra = NavigationToolbar2Tk(self.tela, pag2, pack_toolbar=False)
             self.barra.update()
-            strumenti = RigaACapo(dx, spazio=4)
+            strumenti = RigaACapo(pag2, spazio=4)
             strumenti.pack(side="bottom", fill="x", pady=(4, 0))
             self.pulsanti_grafico = {}
             for chiave, testo in (("home", "Vista iniziale"), ("back", "Indietro"), ("forward", "Avanti"),
@@ -304,53 +335,29 @@ def crea_app(tk, ttk, tkfont):
                 strumenti.aggiungi(p)
                 self.pulsanti_grafico[chiave] = p
             self.riga_strumenti = strumenti
-            self.l_strumento = EtichettaACapo(dx, text="")
+            self.l_strumento = EtichettaACapo(pag2, text="")
             self.l_strumento.pack(side="bottom", fill="x")
             # richiesta piccola: il grafico si allarga solo con lo spazio che c'è (non spinge fuori la finestra)
             self.tela.get_tk_widget().configure(width=300, height=200)
-            self.tela.get_tk_widget().pack(fill="both", expand=True)
+            self.tela.get_tk_widget().pack(fill="both", expand=True, pady=(4, 0))
+            self._evidenzia_grafico()
             self._figura_vuota()
-
-            basso = ttk.Frame(self, padding=(8, 0, 8, 6))
-            basso.pack(side="bottom", fill="x")
-            # il pannello centrale si mette per ultimo: se manca spazio si stringe lui, non i pulsanti
-            self.pannelli.pack(fill="both", expand=True, padx=8, pady=6)
-            self.barra_av = ttk.Progressbar(basso, mode="determinate")
-            self.barra_av.pack(fill="x")
-            EtichettaACapo(basso, textvariable=self.stato).pack(fill="x", pady=(2, 4))
-            pulsanti = RigaACapo(basso)
-            pulsanti.pack(fill="x")
-            self.riga_pulsanti = pulsanti
-            self.b_ascolta = ttk.Button(pulsanti, text="Ascolta la stella", command=self.ascolta, state="disabled")
-            self.b_pdf = ttk.Button(pulsanti, text="Apri la scheda PDF", command=self.apri_pdf, state="disabled")
-            self.b_cart = ttk.Button(pulsanti, text="Apri la cartella dei risultati", command=self.apri_cartella)
-            self.b_cambia = ttk.Button(pulsanti, text="Cambia cartella…", command=self.cambia_cartella)
-            self.b_guida = ttk.Button(pulsanti, text="Guida", command=self.guida)
-            for b in (self.b_ascolta, self.b_pdf, self.b_cart, self.b_cambia, self.b_guida):
-                pulsanti.aggiungi(b)
-            self.l_cartella = EtichettaACapo(basso, text="")
-            self.l_cartella.pack(fill="x")
-            ttk.Label(basso, text=f"{TITOLO} – {M.FIRMA}", foreground="#666666").pack(anchor="e")
             self._aggiorna_cartella()
+
+        def _scegli_grafico(self, k):
+            self.quale = k
+            self._evidenzia_grafico()
+            if self.attuale:
+                self.mostra(self.attuale)
+
+        def _evidenzia_grafico(self):
+            for k, p in self.pulsanti_quale.items():
+                p.configure(style="Attivo.TButton" if k == self.quale else "TButton")
 
         def _disponi_opzioni(self):
             """Rifà la disposizione delle opzioni (dopo un cambio della dimensione del testo)."""
             self.riga_opz._ultima = None
             self.riga_opz.disponi()
-
-        def _divisore(self, e):
-            """Tiene il divisore registro/grafico al 38 % della larghezza (se la finestra cambia misura,
-            il grafico non può finire fuori)."""
-            if e.width < 50 or e.width == self._larg_pannelli:
-                return
-            self._larg_pannelli = e.width
-
-            def sposta(larg=e.width):
-                try:
-                    self.pannelli.sashpos(0, int(larg * 0.38))
-                except tk.TclError:
-                    pass
-            self.after_idle(sposta)          # dopo che Tk ha finito di ridisporre i pannelli
 
         def _strumento(self, k):
             tb = self.barra
@@ -406,7 +413,7 @@ def crea_app(tk, ttk, tkfont):
             for orient in ("Vertical", "Horizontal"):
                 self.stile.configure(f"{orient}.TScrollbar", arrowsize=max(14, int(riga * 1.1)), width=max(14, int(riga * 1.1)))
             self.stile.configure("TProgressbar", thickness=max(10, int(riga * 0.8)))
-            self.stile.configure("Sash", sashthickness=max(6, int(riga * 0.5)))
+            self.stile.configure("TNotebook.Tab", padding=(p(12), p(5)))
             self.option_add("*TCombobox*Listbox.font", "TkTextFont")
             try:
                 self.menu_esempi.configure(font="TkMenuFont")
@@ -414,7 +421,13 @@ def crea_app(tk, ttk, tkfont):
                 pass
             # grafico: dpi proporzionale (testi, linee e margini crescono insieme)
             matplotlib.rcParams["font.size"] = 7.0
-            dpi = 100.0 * s
+            try:
+                punti_pollice = float(self.winfo_fpixels("1i"))
+            except (tk.TclError, TypeError, ValueError):
+                punti_pollice = 96.0
+            if not punti_pollice or punti_pollice < 50:
+                punti_pollice = 96.0
+            dpi = punti_pollice * 1.1 * s
             try:
                 w = max(self.tela.get_tk_widget().winfo_width(), 200)
                 h = max(self.tela.get_tk_widget().winfo_height(), 150)
@@ -529,6 +542,7 @@ def crea_app(tk, ttk, tkfont):
                 self.risultati.pop(vecchio, None)
             self.c_scelta.configure(values=self.ordine)
             self.scelta.set(nome)
+            self.schede.select(self.pag_grafici)
             self.mostra(nome)
             self.scrivi("— Riassunto (come nella scheda) —")
             for r in M.testo_risultati_inglese(ris):
@@ -561,7 +575,10 @@ def crea_app(tk, ttk, tkfont):
                 return
             self.attuale = nome
             try:
-                M.disegna_pannelli(self.figura, ris, compatto=True)
+                if self.quale == "tutti":
+                    M.disegna_pannelli(self.figura, ris, compatto=True)
+                else:
+                    M.disegna_pannelli(self.figura, ris, solo=self.quale)
                 self.figura.suptitle(ris["nome"], fontweight="bold")
                 import warnings
                 with warnings.catch_warnings():
@@ -644,6 +661,7 @@ def crea_app(tk, ttk, tkfont):
         def _salva(self):
             self.cfg.update({"scala": self.scala.get(), "missione": self.missione.get(), "cadenza": self.cadenza.get(),
                              "eta": self.con_eta.get(), "suono": self.con_suono.get(), "cartella": str(self.cartella),
+                             "grafico": self.quale,
                              "ultime_stelle": self.testo_stelle.get("1.0", "end").strip()})
             salva_config(self.cfg)
 
@@ -1023,26 +1041,42 @@ def autotest(con_finestra=True):
             # finestra di prova realistica: circa metà schermo (come affiancata a un'altra finestra)
             gw, gh = max(760, int(sw * 0.55)), max(600, int(sh * 0.75))
             app.geometry(f"{gw}x{gh}")
-            for _ in range(4):                      # lascia assestare la disposizione
+            def nome_di(p):
+                return p.winfo_children()[0].cget("text") if p.winfo_children() else p.cget("text")
+
+            def misura(elementi):
+                for _ in range(4):                      # lascia assestare la disposizione
+                    app.update()
+                    app._disponi_opzioni()
+                    for r in (app.riga_pulsanti, app.riga_strumenti, app.riga_grafici):
+                        r._ultima = None
+                        r.disponi()
+                    time.sleep(0.1)
                 app.update()
-                app._disponi_opzioni()
-                for r in (app.riga_pulsanti, app.riga_strumenti):
-                    r._ultima = None
-                    r.disponi()
-                time.sleep(0.1)
-            app.update()
-            fuori = [f"{p.winfo_children()[0].cget('text') if p.winfo_children() else p.cget('text')}: "
-                     f"x {p.winfo_rootx() - app.winfo_rootx()} + largo {p.winfo_width()} > finestra "
-                     f"{app.winfo_width()}"
-                     for p in list(app.pulsanti_grafico.values()) + app.riga_pulsanti.elementi + app.riga_opz.elementi
-                     if p.winfo_rootx() + p.winfo_width() > app.winfo_rootx() + app.winfo_width() + 2]
-            sotto = [f"{p.winfo_children()[0].cget('text') if p.winfo_children() else p.cget('text')}"
-                     for p in list(app.pulsanti_grafico.values()) + app.riga_pulsanti.elementi + app.riga_opz.elementi
-                     if not p.winfo_ismapped()
-                     or p.winfo_rooty() + p.winfo_height() > app.winfo_rooty() + app.winfo_height() + 2]
+                f_ = [f"{nome_di(p)}: x {p.winfo_rootx() - app.winfo_rootx()} + largo {p.winfo_width()} > finestra "
+                      f"{app.winfo_width()}" for p in elementi
+                      if p.winfo_rootx() + p.winfo_width() > app.winfo_rootx() + app.winfo_width() + 2]
+                s_ = [nome_di(p) for p in elementi if not p.winfo_ismapped()
+                      or p.winfo_rooty() + p.winfo_height() > app.winfo_rooty() + app.winfo_height() + 2]
+                return f_, s_
+
+            app.schede.select(app.pag_stelle)
+            fuori, sotto = misura(app.riga_pulsanti.elementi + app.riga_opz.elementi)
+            app.schede.select(app.pag_grafici)
+            f2, s2 = misura(list(app.pulsanti_grafico.values()) + list(app.pulsanti_quale.values())
+                            + app.riga_pulsanti.elementi)
+            fuori += f2
+            sotto += s2
             print(f"   (schermo visto da Tk {sw}×{sh}, finestra di prova {app.winfo_width()}×{app.winfo_height()}, testo 150 %)")
             if sotto:
                 print(f"   AVVISO: in questa finestra di prova non stanno in altezza: {', '.join(sotto)}")
+            if risultato.get("ris"):
+                for k, _t in GRAFICI:
+                    app._scegli_grafico(k)
+                    app.update()
+                alto_grafico = app.tela.get_tk_widget().winfo_height()
+                controlla("tutti i grafici disegnati, uno alla volta", len(app.figura.axes) >= 1,
+                          f"(area del grafico alta {alto_grafico} pixel su {app.winfo_height()})")
             controlla("pulsanti e opzioni dentro la finestra anche se è stretta (vanno a capo)", not fuori, str(fuori))
             for k in ("zoom", "zoom", "pan", "pan", "home"):
                 app._strumento(k)

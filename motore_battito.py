@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.8 - MOTORE (astrosismologia)
+IL BATTITO DELLE STELLE 1.9 - MOTORE (astrosismologia)
 =====================================================
 © 2026 Edoardo Battistel
 
@@ -31,9 +31,9 @@ import numpy as np
 
 warnings.filterwarnings("ignore", message="Covariance of the parameters could not be estimated")
 
-VERSIONE = "1.8"
+VERSIONE = "1.9"
 FIRMA = "© 2026 Edoardo Battistel"
-UA = "BattitoStelle/1.8 (astrosismologia)"
+UA = "BattitoStelle/1.9 (astrosismologia)"
 
 NUMAX_SOLE = 3090.0      # µHz
 DNU_SOLE = 135.1         # µHz
@@ -1354,10 +1354,19 @@ def suono(t, x, dt, numax, sigma_env, percorso, durata_max=30.0, campionamento=4
 # =============================================================================
 # GRAFICI E SCHEDA (in inglese)
 # =============================================================================
-def disegna_pannelli(fig, ris, compatto=False):
-    """Disegna curva di luce, spettro, zoom con il pettine ed échelle su una figura matplotlib."""
+PANNELLI = ("lc", "ps", "zm", "ec", "acf")
+
+
+def disegna_pannelli(fig, ris, compatto=False, solo=None):
+    """Disegna curva di luce, spettro, zoom con il pettine, échelle e autocorrelazione.
+    solo = uno di PANNELLI: disegna soltanto quel grafico, grande (gli altri vanno su una figura scartata)."""
     fig.clear()
-    if compatto:
+    if solo in PANNELLI:
+        from matplotlib.figure import Figure as _Figura
+        scarto = _Figura()
+        assi = {k: (fig.add_subplot(111) if k == solo else scarto.add_subplot(111)) for k in PANNELLI}
+        a_lc, a_ps, a_zm, a_ec, a_acf = (assi[k] for k in PANNELLI)
+    elif compatto:
         assi = fig.subplots(2, 2)
         a_lc, a_ps, a_zm, a_ec = assi[0, 0], assi[0, 1], assi[1, 0], assi[1, 1]
         a_acf = None
