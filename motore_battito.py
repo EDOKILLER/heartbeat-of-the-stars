@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.6 - MOTORE (astrosismologia)
+IL BATTITO DELLE STELLE 1.7 - MOTORE (astrosismologia)
 =====================================================
 © 2026 Edoardo Battistel
 
@@ -31,9 +31,9 @@ import numpy as np
 
 warnings.filterwarnings("ignore", message="Covariance of the parameters could not be estimated")
 
-VERSIONE = "1.6"
+VERSIONE = "1.7"
 FIRMA = "© 2026 Edoardo Battistel"
-UA = "BattitoStelle/1.6 (astrosismologia)"
+UA = "BattitoStelle/1.7 (astrosismologia)"
 
 NUMAX_SOLE = 3090.0      # µHz
 DNU_SOLE = 135.1         # µHz

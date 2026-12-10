@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.6 - astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.7 - astrosismologia con Kepler e TESS
 ==============================================================
 © 2026 Edoardo Battistel
 
@@ -103,6 +103,40 @@ def crea_app(tk, ttk, tkfont):
     from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg, NavigationToolbar2Tk
     import matplotlib
 
+    class RigaACapo(ttk.Frame):
+        """Riga di comandi che va a capo quando la larghezza non basta (niente pulsanti fuori dallo schermo)."""
+        def __init__(self, padre, spazio=6, **kw):
+            super().__init__(padre, **kw)
+            self.elementi = []
+            self.spazio = spazio
+            self._ultima = None
+            self.bind("<Configure>", lambda e: self.disponi(e.width))
+
+        def aggiungi(self, w):
+            self.elementi.append(w)
+            self.disponi()
+            return w
+
+        def disponi(self, larghezza=None):
+            larg = larghezza or self.winfo_width()
+            if larg <= 1:
+                larg = 10 ** 6
+            riga, col, x = 0, 0, 0
+            posti = []
+            for w in self.elementi:
+                lw = w.winfo_reqwidth() + self.spazio
+                if x > 0 and x + lw > larg:
+                    riga, col, x = riga + 1, 0, 0
+                posti.append((w, riga, col))
+                col += 1
+                x += lw
+            chiave = tuple((r, c) for _, r, c in posti)
+            if chiave == self._ultima:
+                return
+            self._ultima = chiave
+            for w, r, c in posti:
+                w.grid(row=r, column=c, sticky="w", padx=(0, self.spazio), pady=2)
+
     class EtichettaACapo(ttk.Label):
         """Etichetta il cui testo va a capo seguendo la larghezza."""
         def __init__(self, padre, **kw):
@@ -142,9 +176,22 @@ def crea_app(tk, ttk, tkfont):
             self.protocol("WM_DELETE_WINDOW", self.chiudi)
             self.after(120, self._leggi_coda)
             w, h = self.winfo_screenwidth(), self.winfo_screenheight()
-            self.geometry(f"{int(w * 0.85)}x{int(h * 0.85)}+{int(w * 0.05)}+{int(h * 0.04)}")
+            self.geometry(f"{int(w * 0.85)}x{int(h * 0.82)}+{int(w * 0.04)}+{int(h * 0.04)}")
+            self.minsize(400, 300)
+            self.maxsize(w, h)
+            # aperta ingrandita: non può uscire dallo schermo
+            self.after(50, self._ingrandisci)
 
         # ------------------------------------------------------------ costruzione
+        def _ingrandisci(self):
+            try:
+                if sys.platform.startswith("win"):
+                    self.state("zoomed")
+                else:
+                    self.attributes("-zoomed", True)
+            except tk.TclError:
+                pass
+
         def _icona(self):
             for p in (QUI / "battito_stelle.png", Path(__file__).resolve().parent / "battito_stelle.png"):
                 if p.exists():
@@ -228,14 +275,15 @@ def crea_app(tk, ttk, tkfont):
             # la barra di matplotlib (icone minuscole) non si mostra: la comandano pulsanti italiani
             self.barra = NavigationToolbar2Tk(self.tela, dx, pack_toolbar=False)
             self.barra.update()
-            strumenti = ttk.Frame(dx)
+            strumenti = RigaACapo(dx, spazio=4)
             strumenti.pack(side="bottom", fill="x", pady=(4, 0))
             self.pulsanti_grafico = {}
             for chiave, testo in (("home", "Vista iniziale"), ("back", "Indietro"), ("forward", "Avanti"),
                                   ("pan", "Sposta"), ("zoom", "Ingrandisci un riquadro"), ("save", "Salva immagine…")):
                 p = ttk.Button(strumenti, text=testo, command=lambda k=chiave: self._strumento(k))
-                p.pack(side="left", padx=(0, 4))
+                strumenti.aggiungi(p)
                 self.pulsanti_grafico[chiave] = p
+            self.riga_strumenti = strumenti
             self.l_strumento = EtichettaACapo(dx, text="")
             self.l_strumento.pack(side="bottom", fill="x")
             self.tela.get_tk_widget().pack(fill="both", expand=True)
@@ -246,15 +294,16 @@ def crea_app(tk, ttk, tkfont):
             self.barra_av = ttk.Progressbar(basso, mode="determinate")
             self.barra_av.pack(fill="x")
             EtichettaACapo(basso, textvariable=self.stato).pack(fill="x", pady=(2, 4))
-            pulsanti = ttk.Frame(basso)
+            pulsanti = RigaACapo(basso)
             pulsanti.pack(fill="x")
+            self.riga_pulsanti = pulsanti
             self.b_ascolta = ttk.Button(pulsanti, text="Ascolta la stella", command=self.ascolta, state="disabled")
             self.b_pdf = ttk.Button(pulsanti, text="Apri la scheda PDF", command=self.apri_pdf, state="disabled")
             self.b_cart = ttk.Button(pulsanti, text="Apri la cartella dei risultati", command=self.apri_cartella)
             self.b_cambia = ttk.Button(pulsanti, text="Cambia cartella…", command=self.cambia_cartella)
             self.b_guida = ttk.Button(pulsanti, text="Guida", command=self.guida)
             for b in (self.b_ascolta, self.b_pdf, self.b_cart, self.b_cambia, self.b_guida):
-                b.pack(side="left", padx=(0, 6), pady=2)
+                pulsanti.aggiungi(b)
             self.l_cartella = EtichettaACapo(basso, text="")
             self.l_cartella.pack(fill="x")
             ttk.Label(basso, text=f"{TITOLO} – {M.FIRMA}", foreground="#666666").pack(anchor="e")
@@ -348,6 +397,10 @@ def crea_app(tk, ttk, tkfont):
             except (tk.TclError, TypeError, AttributeError):
                 pass
             self.after(50, self._disponi_opzioni)
+            for r in (getattr(self, "riga_strumenti", None), getattr(self, "riga_pulsanti", None)):
+                if r is not None:
+                    r._ultima = None
+                    self.after(60, r.disponi)
             if self.attuale:
                 self.mostra(self.attuale)
             else:
@@ -928,6 +981,12 @@ def autotest(con_finestra=True):
             controlla("grafico con i pulsanti italiani al posto della barra", len(app.pulsanti_grafico) == 6
                       and not app.barra.winfo_ismapped() and len(app.figura.axes) >= 1,
                       f"({len(app.figura.axes)} grafici)")
+            app.geometry("700x600")
+            app.attributes("-zoomed", False) if not sys.platform.startswith("win") else None
+            app.update()
+            fuori = [p.cget("text") for p in list(app.pulsanti_grafico.values()) + app.riga_pulsanti.elementi
+                     if p.winfo_x() + p.winfo_width() > p.master.winfo_width() + 2]
+            controlla("pulsanti dentro la finestra anche se è stretta (vanno a capo)", not fuori, str(fuori))
             for k in ("zoom", "zoom", "pan", "pan", "home"):
                 app._strumento(k)
                 app.update()

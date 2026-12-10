@@ -1,4 +1,4 @@
-IL BATTITO DELLE STELLE 1.6 – astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.7 – astrosismologia con Kepler e TESS
 © 2026 Edoardo Battistel
 
 CHE COSA FA
@@ -106,3 +106,8 @@ NOVITÀ DELLA 1.6 (19/11/2026)
    scorrimento, barra di avanzamento e pulsanti; il grafico cresce con la stessa proporzione.
  - Al posto della barra di matplotlib (icone minuscole) ci sono pulsanti in italiano sotto il grafico.
  - Nessun simbolo speciale nei pulsanti (su Linux i caratteri a colori possono far chiudere la finestra).
+
+NOVITÀ DELLA 1.7 (19/11/2026)
+ - La finestra si apre ingrandita e non può uscire dallo schermo (nella 1.6 a 150 % le opzioni e i
+   pulsanti a destra erano tagliati).
+ - Le file di pulsanti (sotto il grafico e in basso) vanno a capo quando lo spazio non basta.
