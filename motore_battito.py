@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.11 - MOTORE (astrosismologia)
+IL BATTITO DELLE STELLE 1.12 - MOTORE (astrosismologia)
 =====================================================
 © 2026 Edoardo Battistel
 
@@ -31,9 +31,9 @@ import numpy as np
 
 warnings.filterwarnings("ignore", message="Covariance of the parameters could not be estimated")
 
-VERSIONE = "1.11"
+VERSIONE = "1.12"
 FIRMA = "© 2026 Edoardo Battistel"
-UA = "BattitoStelle/1.11 (astrosismologia)"
+UA = "BattitoStelle/1.12 (astrosismologia)"
 
 NUMAX_SOLE = 3090.0      # µHz
 DNU_SOLE = 135.1         # µHz
@@ -1405,10 +1405,16 @@ def disegna_pannelli(fig, ris, compatto=False, solo=None):
     """Disegna curva di luce, spettro, zoom con il pettine, échelle e autocorrelazione.
     solo = uno di PANNELLI: disegna soltanto quel grafico, grande (gli altri vanno su una figura scartata)."""
     fig.clear()
+    a_ingr = None
     if solo in PANNELLI:
         from matplotlib.figure import Figure as _Figura
         scarto = _Figura()
         assi = {k: (fig.add_subplot(111) if k == solo else scarto.add_subplot(111)) for k in PANNELLI}
+        if solo == "lc":
+            # curva di luce da sola: tutta la curva sopra, un tratto ingrandito sotto (si vede il battito)
+            fig.clear()
+            assi["lc"] = fig.add_subplot(211)
+            a_ingr = fig.add_subplot(212)
         a_lc, a_ps, a_zm, a_ec, a_acf = (assi[k] for k in PANNELLI)
     elif compatto:
         assi = fig.subplots(2, 2)
@@ -1424,12 +1430,15 @@ def disegna_pannelli(fig, ris, compatto=False, solo=None):
         a_acf = fig.add_subplot(gs[0, 2])
     t, x = ris["t"], ris["x"]
     passo = max(1, t.size // 40000)
-    a_lc.plot(t[::passo], x[::passo], ",", color="#3a6ea5", rasterized=True)
+    dim = 2.0 if t.size // passo < 20000 else 1.4          # punti visibili anche sugli schermi ad alta densità
+    a_lc.plot(t[::passo], x[::passo], ".", ms=dim, alpha=0.45, mew=0, color="#2b5d9a", rasterized=True)
     a_lc.set_xlabel("Time (days)")
     a_lc.set_ylabel("Flux (ppm)")
     lim = np.percentile(np.abs(x), 99.5)
     a_lc.set_ylim(-1.2 * lim, 1.2 * lim)
     a_lc.set_title(f"Light curve – {ris.get('missione', '')} {ris.get('cadenza_testo', '')}", fontsize="medium")
+    if a_ingr is not None:
+        disegna_tratto(a_ingr, t, x, ris.get("analisi", {}).get("numax"), lim)
 
     f, p = ris["freq"], ris["psd"]
     passo = max(1, f.size // 60000)
@@ -1512,6 +1521,32 @@ def disegna_pannelli(fig, ris, compatto=False, solo=None):
             a.set_xticks([])
             a.set_yticks([])
     return fig
+
+
+def disegna_tratto(ax, t, x, numax, lim):
+    """Tratto continuo della curva di luce lungo circa 40 oscillazioni (40/νmax), con i punti uniti:
+    lì si vede la stella che pulsa. Senza νmax: 5 % della durata."""
+    dt = float(np.median(np.diff(t))) if t.size > 1 else 0.02
+    lungo = (40.0 / (numax * 1e-6) / 86400.0) if numax else 0.05 * (t[-1] - t[0])
+    lungo = float(min(max(lungo, 30 * dt), t[-1] - t[0]))
+    # inizio del tratto con meno buchi
+    buchi = np.diff(t) > 3 * dt
+    inizi = np.concatenate([[0], np.nonzero(buchi)[0] + 1])
+    fini = np.concatenate([np.nonzero(buchi)[0], [t.size - 1]])
+    j = int(np.argmax(t[fini] - t[inizi]))
+    t0 = t[inizi[j]] + max(0.0, 0.5 * ((t[fini[j]] - t[inizi[j]]) - lungo))
+    sel = (t >= t0) & (t <= t0 + lungo)
+    ts, xs = t[sel] - t0, x[sel]
+    unita, fattore = ("hours", 24.0) if lungo < 2 else ("days", 1.0)
+    ax.plot(ts * fattore, xs, "-", lw=0.8, color="#2b5d9a")
+    ax.plot(ts * fattore, xs, ".", ms=3, mew=0, color="#163a66")
+    lim_tratto = float(np.percentile(np.abs(xs), 99.5)) if xs.size > 10 else lim
+    ax.set_ylim(-1.25 * lim_tratto, 1.25 * lim_tratto)        # scala propria del tratto
+    ax.set_xlabel(f"Time from day {t0:.1f} ({unita})")
+    ax.set_ylabel("Flux (ppm)")
+    periodo = (1.0 / (numax * 1e-6) / 3600.0) if numax else None
+    ax.set_title("Zoom: the star's heartbeat" + (f" (one oscillation at νmax ≈ {periodo:.1f} h)" if periodo and periodo >= 1
+                 else f" (one oscillation at νmax ≈ {periodo * 60:.1f} min)" if periodo else ""), fontsize="medium")
 
 
 def _fmt(v, e=None, cifre=3):

@@ -1,14 +1,14 @@
-Il battito delle stelle 1.11 – diagnostica di rete – 19/11/2026 19:42:51
-[ok] MAST: catalogo TIC (KIC 757137) (14.5 s) TIC 122785350, Teff 4732
-[ok] MAST: risolutore dei nomi (16 Cyg A) (0.8 s) RA 295.4540 Dec 50.5251
+Il battito delle stelle 1.12 – diagnostica di rete – 19/11/2026 19:52:28
+[ok] MAST: catalogo TIC (KIC 757137) (1.9 s) TIC 122785350, Teff 4732
+[ok] MAST: risolutore dei nomi (16 Cyg A) (1.0 s) RA 295.4540 Dec 50.5251
    Kepler: 1 serie a 30 min, 0 serie a 1 min
-[ok] MAST: elenco curve Kepler (2.6 s) 17 file
+[ok] MAST: elenco curve Kepler (6.7 s) 17 file
 [ok] MAST: scaricamento di un file (0.0 s) kplr000757137-2009166043257_llc.fits 192960 byte
    APOKASC-3: stella non presente
    APOKASC-2: stella non presente
    Yu+2018: trovata (tabella J/ApJS/236/42/giants)
-[ok] VizieR Harvard: APOKASC-3/APOKASC-2/Yu+2018 (1.9 s) Yu+2018: νmax 29.99 Δν 3.399
-[ok] Gaia DR3: archivio ESA (0.7 s) source_id 2050230543159814656, Teff GSP-Phot 4451.4
-[ok] MIST: tracce evolutive (1.5 s) 1024 byte ricevuti
+[ok] VizieR Harvard: APOKASC-3/APOKASC-2/Yu+2018 (2.0 s) Yu+2018: νmax 29.99 Δν 3.399
+[ok] Gaia DR3: archivio ESA (2.2 s) source_id 2050230543159814656, Teff GSP-Phot 4451.4
+[ok] MIST: tracce evolutive (1.4 s) 1024 byte ricevuti
 
 7/7 prove riuscite.  TUTTO OK

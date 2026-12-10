@@ -1,4 +1,4 @@
-IL BATTITO DELLE STELLE 1.11 – astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.12 – astrosismologia con Kepler e TESS
 © 2026 Edoardo Battistel
 
 CHE COSA FA
@@ -142,3 +142,9 @@ NOVITÀ DELLA 1.11 (19/11/2026)
  - Suoni più acuti (νmax → circa 600 Hz per una gigante con νmax 30 µHz, circa 2 kHz per 16 Cyg A):
    nella 1.10 a 220 Hz le casse del portatile davano un brontolio.
  - Più spazio tra i grafici di «Tutti insieme».
+
+NOVITÀ DELLA 1.12 (19/11/2026)
+ - Grafico «Curva di luce»: punti più grandi (prima erano di un pixel, quasi invisibili sugli schermi
+   ad alta densità) e, sotto, un tratto ingrandito lungo circa 40 oscillazioni con i punti uniti: si vede
+   la stella che pulsa (KIC 757137: un'oscillazione ogni ~9 ore). Nelle stelle tipo Sole le oscillazioni
+   sono di pochi milionesimi e nel tratto si vede soprattutto il rumore: si «sentono» nello spettro.
