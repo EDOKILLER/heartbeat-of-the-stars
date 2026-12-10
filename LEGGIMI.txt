@@ -1,4 +1,4 @@
-IL BATTITO DELLE STELLE 1.0 – astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.1 – astrosismologia con Kepler e TESS
 © 2026 Edoardo Battistel
 
 CHE COSA FA
@@ -59,3 +59,9 @@ ARCHIVI USATI
  MAST (STScI): catalogo TIC, curve di luce Kepler e TESS. Gaia DR3 (ESA). VizieR, specchio di Harvard
  (APOKASC-3 J/ApJS/276/69, APOKASC-2 J/ApJS/239/32, Yu+2018 J/ApJS/236/42). MIST v1.2 (Harvard).
  Ogni richiesta ha un tempo massimo; se un archivio non risponde il programma va avanti senza.
+
+NOVITÀ DELLA 1.1 (17/11/2026)
+ - Cataloghi: per ciascuno il registro dice «trovata», «stella non presente» o il problema; se VizieR
+   risponde in modo strano riprova (nella prova della 1.0 su KIC 757137 il confronto era rimasto vuoto).
+ - Temperatura: prima APOKASC, Yu+2018 e TIC, poi Gaia GSP-Spec (non calibrato: per le giganti può
+   dare temperature più basse di 100-200 K, e quindi masse più basse).

@@ -10,20 +10,25 @@
 4/6  Calcolo lo spettro di potenza e cerco νmax e Δν…
    νmax = 29.932 ± 0.339 µHz,  Δν = 3.3909 ± 0.0102 µHz (oscillazioni: SICURO; pettine z = 7.2, eccesso z = 94.1)
 5/6  Temperatura, metallicità, cataloghi e relazioni di scala…
-   Teff = 4566 ± 100 K (Gaia DR3 GSP-Spec), [Fe/H] = -0.19 (Gaia DR3 GSP-Spec)
-   M = 1.61 ± 0.08 M☉, R = 13.67 ± 0.23 R☉, log g = 2.373, ρ = 0.00063 ρ☉
+   APOKASC-3: stella non presente
+   APOKASC-2: stella non presente
+   Yu+2018: trovata (tabella J/ApJS/236/42/giants)
+   Yu+2018: νmax 29.99, Δν 3.399, stato 1.0
+   Teff = 4751 ± 100 K (Yu+2018), [Fe/H] = -0.08 (Yu+2018)
+   M = 1.71 ± 0.08 M☉, R = 13.94 ± 0.23 R☉, log g = 2.382, ρ = 0.00063 ρ☉
 6/6  Età, suono e scheda…
-   MIST: scarico le tracce [Fe/H] = -0.25 (circa 110 MB, solo la prima volta)…
+   MIST: scarico le tracce [Fe/H] = +0.00 (circa 110 MB, solo la prima volta)…
    MIST: estraggo le tracce da 0,6 a 4 masse solari…
-   età 2.20 (+0.31 −0.53) miliardi di anni, M = 1.52 M☉ (MIST, [Fe/H] -0.25)
-   Fatto in 86 s → /home/edo/Scrivania/Astronomia/Battito_stelle/KIC_757137
+   età 2.28 (+0.62 −0.54) miliardi di anni, M = 1.59 M☉ (MIST, [Fe/H] +0.00)
+   Fatto in 53 s → /home/edo/Scrivania/Astronomia/Battito_stelle/KIC_757137
 — Summary —
    KIC 757137   (KIC 757137)
    Data: Kepler 29.4-min cadence, 17 files, 64792 points over 1459 days; Nyquist 283 µHz, resolution 0.008 µHz
    νmax = 29.932 ± 0.339 µHz     Δν = 3.3909 ± 0.0102 µHz
    Detection: YES (comb z = 7.2, power excess z = 94.1, mean S/B at νmax 3.52), amplitude ≈ 63 ppm
-   Teff = 4566 ± 100 K (Gaia DR3 GSP-Spec);  [Fe/H] = -0.19 (Gaia DR3 GSP-Spec)
-   Scaling relations (uncorrected): M = 1.61 ± 0.08 M☉, R = 13.67 ± 0.23 R☉, log g = 2.373 ± 0.007, ρ = 0.00063 ρ☉, L = 72.9 L☉
-   MIST grid ([Fe/H] = -0.25): age = 2.20 +0.31 −0.53 Gyr, M = 1.52 ± 0.11 M☉, R = 13.25 ± 0.33 R☉
-   Phase probabilities: main sequence 0%, red-giant branch 97%, core-helium burning (red clump) 3%
+   Teff = 4751 ± 100 K (Yu+2018);  [Fe/H] = -0.08 (Yu+2018)
+   Scaling relations (uncorrected): M = 1.71 ± 0.08 M☉, R = 13.94 ± 0.23 R☉, log g = 2.382 ± 0.007, ρ = 0.00063 ρ☉, L = 88.9 L☉
+   MIST grid ([Fe/H] = +0.00): age = 2.28 +0.62 −0.54 Gyr, M = 1.59 ± 0.13 M☉, R = 13.57 ± 0.46 R☉
+   Phase probabilities: main sequence 0%, red-giant branch 33%, core-helium burning (red clump) 67%
+   Yu+2018: νmax 29.990 (-0.2 %) Δν 3.3990 (-0.2 %) M 1.70 R 13.91 phase RGB
    Sound: light curve sped up 7.34e+06 times, νmax → 220 Hz (17 s)

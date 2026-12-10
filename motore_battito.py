@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.0 - MOTORE (astrosismologia)
+IL BATTITO DELLE STELLE 1.1 - MOTORE (astrosismologia)
 =====================================================
 © 2026 Edoardo Battistel
 
@@ -31,9 +31,9 @@ import numpy as np
 
 warnings.filterwarnings("ignore", message="Covariance of the parameters could not be estimated")
 
-VERSIONE = "1.0"
+VERSIONE = "1.1"
 FIRMA = "© 2026 Edoardo Battistel"
-UA = "BattitoStelle/1.0 (astrosismologia)"
+UA = "BattitoStelle/1.1 (astrosismologia)"
 
 NUMAX_SOLE = 3090.0      # µHz
 DNU_SOLE = 135.1         # µHz
@@ -154,12 +154,25 @@ CATALOGHI = [
 
 
 def cerca_cataloghi(kic, log=print, ferma=None):
-    """Valori pubblicati per un KIC (VizieR di Harvard). Restituisce {etichetta: {campo: valore}}."""
+    """Valori pubblicati per un KIC (VizieR di Harvard). Restituisce {etichetta: {campo: valore}}.
+    Scrive nel registro l'esito di ogni catalogo; se la risposta è vuota o strana riprova una volta."""
     trovati = {}
     for sorgente, etichetta, mappa in CATALOGHI:
-        try:
-            par = {"-source": sorgente, "-out": "**", "-out.max": "5", "KIC": str(int(kic))}
-            t = richiesta(VIZIER + "?" + urllib.parse.urlencode(par), tempo=60, ferma=ferma).decode("utf-8", "replace")
+        esito = "nessuna risposta"
+        for tentativo in range(2):
+            try:
+                par = {"-source": sorgente, "-out": "**", "-out.max": "5", "KIC": str(int(kic))}
+                t = richiesta(VIZIER + "?" + urllib.parse.urlencode(par), tempo=60, ferma=ferma).decode("utf-8", "replace")
+            except Interrotto:
+                raise
+            except Exception as e:
+                esito = f"non raggiungibile ({type(e).__name__}: {e})"
+                continue
+            if "#Name:" not in t and "#RESOURCE" not in t:
+                esito = f"risposta inattesa ({len(t)} caratteri: {t[:80]!r})"
+                time.sleep(3)
+                continue
+            esito = "stella non presente"
             for nome, colonne, righe in leggi_tsv_vizier(t):
                 if not righe or "KIC" not in colonne:
                     continue
@@ -173,11 +186,10 @@ def cerca_cataloghi(kic, log=print, ferma=None):
                 if val.get("numax") or val.get("dnu"):
                     val["tabella"] = nome
                     trovati[etichetta] = val
+                    esito = f"trovata (tabella {nome})"
                     break
-        except Interrotto:
-            raise
-        except Exception as e:
-            log(f"   {etichetta}: catalogo non raggiungibile ({type(e).__name__}: {e})")
+            break
+        log(f"   {etichetta}: {esito}")
     return trovati
 
 
@@ -931,14 +943,15 @@ def scegli_teff_feh(info, cataloghi, gaia, intest, teff_manuale=None, feh_manual
         v = cataloghi.get(nome, {}).get("teff")
         if v:
             candidati_t.append((v, 60.0, f"{nome} (APOGEE spectroscopy)"))
-    if gaia and gaia.get("teff_gspspec"):
-        candidati_t.append((gaia["teff_gspspec"], 100.0, "Gaia DR3 GSP-Spec"))
     v = cataloghi.get("Yu+2018", {}).get("teff")
     if v:
         candidati_t.append((v, 100.0, "Yu+2018"))
     if numero(rt.get("Teff")):
         e = numero(rt.get("e_Teff")) or 120.0
         candidati_t.append((numero(rt["Teff"]), max(e, 80.0), "TIC v8"))
+    # GSP-Spec non calibrato: per le giganti la Teff può uscire bassa di ~100-200 K
+    if gaia and gaia.get("teff_gspspec"):
+        candidati_t.append((gaia["teff_gspspec"], 150.0, "Gaia DR3 GSP-Spec"))
     if gaia and gaia.get("teff_gspphot"):
         candidati_t.append((gaia["teff_gspphot"], 150.0, "Gaia DR3 GSP-Phot"))
     if intest.get("teff"):
@@ -952,10 +965,13 @@ def scegli_teff_feh(info, cataloghi, gaia, intest, teff_manuale=None, feh_manual
         v = cataloghi.get(nome, {}).get("feh")
         if v is not None:
             candidati_f.append((v, 0.05, f"{nome} (APOGEE spectroscopy)"))
-    if gaia and gaia.get("mh_gspspec") is not None:
-        candidati_f.append((gaia["mh_gspspec"], 0.15, "Gaia DR3 GSP-Spec"))
+    v = cataloghi.get("Yu+2018", {}).get("feh")
+    if v is not None:
+        candidati_f.append((v, 0.3, "Yu+2018"))
     if numero(rt.get("MH")) is not None:
         candidati_f.append((numero(rt["MH"]), 0.2, "TIC v8"))
+    if gaia and gaia.get("mh_gspspec") is not None:
+        candidati_f.append((gaia["mh_gspspec"], 0.2, "Gaia DR3 GSP-Spec"))
     if gaia and gaia.get("mh_gspphot") is not None:
         candidati_f.append((gaia["mh_gspphot"], 0.3, "Gaia DR3 GSP-Phot"))
     if intest.get("feh") is not None:
