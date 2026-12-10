@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.1 - MOTORE (astrosismologia)
+IL BATTITO DELLE STELLE 1.2 - MOTORE (astrosismologia)
 =====================================================
 © 2026 Edoardo Battistel
 
@@ -31,9 +31,9 @@ import numpy as np
 
 warnings.filterwarnings("ignore", message="Covariance of the parameters could not be estimated")
 
-VERSIONE = "1.1"
+VERSIONE = "1.2"
 FIRMA = "© 2026 Edoardo Battistel"
-UA = "BattitoStelle/1.1 (astrosismologia)"
+UA = "BattitoStelle/1.2 (astrosismologia)"
 
 NUMAX_SOLE = 3090.0      # µHz
 DNU_SOLE = 135.1         # µHz
@@ -193,6 +193,30 @@ def cerca_cataloghi(kic, log=print, ferma=None):
     return trovati
 
 
+def testo_fase(v):
+    """Fase evolutiva scritta in parole (APOKASC: RGB/RC; Yu+2018: 0 non classificata, 1 RGB, 2 HeB)."""
+    if v.get("state"):
+        return str(v["state"])
+    p = v.get("phase")
+    if p is None:
+        return "–"
+    return {0: "non classificata", 1: "RGB", 2: "RC (combustione dell'elio)"}.get(int(p), str(p))
+
+
+def stato_dai_cataloghi(cataloghi):
+    """RGB o RC se un catalogo lo dice (misurato con i modi misti), altrimenti None."""
+    for nome in ("APOKASC-3", "APOKASC-2"):
+        s_ = str(cataloghi.get(nome, {}).get("state") or "").upper()
+        if s_.startswith("RGB"):
+            return "RGB"
+        if s_.startswith("RC") or "CL" in s_:
+            return "RC"
+    p = cataloghi.get("Yu+2018", {}).get("phase")
+    if p is not None and int(p) in (1, 2):
+        return "RGB" if int(p) == 1 else "RC"
+    return None
+
+
 # =============================================================================
 # STELLA: NOMI E CATALOGO TIC
 # =============================================================================
@@ -326,11 +350,25 @@ def elenca_curve(info, missione="auto", cadenza="auto", log=print, ferma=None):
         sc = [o for o in oss if 0 < (o.get("t_exptime") or 0) <= 1000]
         log(f"   Kepler: {len(lc)} serie a 30 min, {len(sc)} serie a 1 min")
         corta = cadenza in ("corta", "veloce")
-        if cadenza == "auto" and sc:
-            logg = numero((info.get("riga_tic") or {}).get("logg"))
-            if logg is not None and logg >= 3.5:
-                log(f"   log g (TIC) = {logg:.2f}: stella nana o subgigante, uso i dati a 1 min")
-                corta = True
+        logg = numero((info.get("riga_tic") or {}).get("logg"))
+        if cadenza == "auto" and logg is not None and logg >= 3.5:
+            log(f"   log g (TIC) = {logg:.2f}: stella nana o subgigante, servono i dati a 1 min")
+            corta = True
+        if corta and not sc and info.get("ra") is not None:
+            # stelle molto brillanti (es. 16 Cyg A/B): osservate con aperture speciali, archiviate con altri nomi
+            try:
+                d = mast("Mast.Caom.Cone", {"ra": float(info["ra"]), "dec": float(info["dec"]), "radius": 0.004},
+                         tempo=90, ferma=ferma)
+                vicine = [o for o in d.get("data", []) if o.get("obs_collection") == "Kepler"
+                          and 0 < (o.get("t_exptime") or 0) <= 1000]
+                if vicine:
+                    nomi = sorted({str(o.get("target_name")) for o in vicine})
+                    log(f"   trovati dati a 1 min con altri nomi (apertura speciale): {', '.join(nomi)}")
+                    sc = vicine
+            except Interrotto:
+                raise
+            except Exception as e:
+                log(f"   ricerca per posizione non riuscita: {e}")
         scelte = sc if corta else lc
         if corta and not sc:
             log("   nessun dato Kepler a 1 min: uso quelli a 30 min")
@@ -662,7 +700,7 @@ def pettine(freq, snr, centro, dnu_e, sovr, mezza=None, f_min=0.0, l1f=0.75, l2f
     return d, float(a[j]), z, lag, a
 
 
-def cerca_candidati(freq, psd, nyq, ris, sovr=2, quanti=3):
+def cerca_candidati(freq, psd, nyq, ris, sovr=2, quanti=3, intervallo=None):
     """Prova molti valori di νmax con due indicatori:
     - eccesso di potenza: rapporto medio spettro/fondo grezzo entro la larghezza attesa della gobba;
     - pettine: autocorrelazione dello spettro alla distanza Δν attesa.
@@ -672,6 +710,8 @@ def cerca_candidati(freq, psd, nyq, ris, sovr=2, quanti=3):
     df = freq[1] - freq[0]
     nu_basso = max(4.0, (10 * ris / 0.263) ** (1 / 0.772))
     nu_alto = 0.9 * nyq
+    if intervallo:
+        nu_basso, nu_alto = max(nu_basso, intervallo[0]), min(nu_alto, intervallo[1])
     if nu_basso >= nu_alto:
         return [], None, None
     griglia = np.exp(np.linspace(np.log(nu_basso), np.log(nu_alto), 220))
@@ -785,13 +825,13 @@ def _prova_candidato(freq, psd, nyq, sovr, numax0):
     return fondo, bg, snr, r
 
 
-def analizza_spettro(freq, psd, nyq, ris, sovr=2, n_mc=40, seme=1, log=print, numax_guida=None):
+def analizza_spettro(freq, psd, nyq, ris, sovr=2, n_mc=40, seme=1, log=print, numax_guida=None, intervallo=None):
     """Tutta l'analisi sullo spettro. Restituisce dict dei risultati (anche se non trova oscillazioni)."""
     ris_d = {"rilevato": False, "nyquist": nyq, "risoluzione": ris}
     if numax_guida:
         candidati, griglia, punteggi = [(float(numax_guida), dnu_atteso(numax_guida), float("nan"))], None, None
     else:
-        candidati, griglia, punteggi = cerca_candidati(freq, psd, nyq, ris, sovr)
+        candidati, griglia, punteggi = cerca_candidati(freq, psd, nyq, ris, sovr, intervallo=intervallo)
     if not candidati:
         ris_d["motivo"] = "spettro troppo corto o troppo rumoroso per cercare le oscillazioni"
         return ris_d
@@ -1228,7 +1268,8 @@ def disegna_pannelli(fig, ris, compatto=False):
     a_ps.set_xlim(max(f[0], 0.5), ris["nyquist"])
     a_ps.set_xlabel("Frequency (µHz)")
     a_ps.set_ylabel("PSD (ppm²/µHz)")
-    a_ps.legend(fontsize="x-small", loc="lower left")
+    if a_ps.get_legend_handles_labels()[0]:
+        a_ps.legend(fontsize="x-small", loc="lower left")
     a_ps.set_title("Power density spectrum", fontsize="medium")
 
     if an.get("numax") and an.get("dnu"):
@@ -1310,7 +1351,11 @@ def testo_risultati_inglese(ris):
         righe.append(f"Detection: {giud} (comb z = {an['z_dnu']:.1f}, power excess z = {an.get('z_eccesso', 0):.1f}, "
                      f"mean S/B at νmax {an['snr_medio']:.2f}), amplitude ≈ {an['ampiezza_ppm']:.0f} ppm")
     else:
-        righe.append("No oscillations detected: " + str(an.get("motivo", "")))
+        if an.get("giudizio") == "fuori portata":
+            righe.append("Oscillations out of reach with these data: expected νmax above the Nyquist frequency "
+                         "(shorter-cadence data needed)")
+        else:
+            righe.append("No oscillations detected: " + str(an.get("motivo", "")))
     te = ris.get("teff")
     if te and te[0]:
         righe.append(f"Teff = {te[0]:.0f} ± {te[1]:.0f} K ({te[2]});  [Fe/H] = {ris['feh'][0]:+.2f} ({ris['feh'][2]})")
@@ -1322,7 +1367,7 @@ def testo_risultati_inglese(ris):
     e = ris.get("eta")
     if e:
         p = e["prob_fasi"]
-        righe.append(f"MIST grid ([Fe/H] = {e['feh_griglia']:+.2f}): age = {e['eta']:.2f} +{e['eta_piu']:.2f} "
+        righe.append(f"MIST grid ([Fe/H] = {e['feh_griglia']:+.2f}{', ' + ris['stato_catalogo'] + ' from catalogue' if ris.get('stato_catalogo') else ''}): age = {e['eta']:.2f} +{e['eta_piu']:.2f} "
                      f"−{e['eta_meno']:.2f} Gyr, M = {e['massa']:.2f} ± {e['e_massa']:.2f} M☉, "
                      f"R = {e['raggio']:.2f} ± {e['e_raggio']:.2f} R☉")
         righe.append(f"Phase probabilities: main sequence {p['MS']:.0%}, red-giant branch {p['RGB']:.0%}, "
@@ -1531,11 +1576,20 @@ def analizza_stella(testo, opzioni, log=print, avanzamento=None, ferma=None):
         tot = sum(int(f.get("size") or 0) for f in elenco)
         log(f"   {len(elenco)} file ({elenco[0]['missione']}, {elenco[0]['cadenza_s']:.0f} s), "
             f"{tot / 1e6:.1f} MB (quelli già scaricati restano in cache)")
-        percorsi = []
-        for i, f in enumerate(elenco):
-            percorsi.append(scarica(f, ferma=ferma))
-            if avanzamento:
-                avanzamento(i + 1, len(elenco), f"Scarico {i + 1}/{len(elenco)}: {f['nome']}")
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        percorsi = [None] * len(elenco)
+        fatti, mb, t_s = 0, 0.0, time.time()
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            futuri = {ex.submit(scarica, f, None, ferma): i for i, f in enumerate(elenco)}
+            for fu in as_completed(futuri):
+                i = futuri[fu]
+                percorsi[i] = fu.result()
+                fatti += 1
+                mb += (elenco[i].get("size") or 0) / 1e6
+                if avanzamento:
+                    avanzamento(fatti, len(elenco), f"Scarico {fatti}/{len(elenco)}: {elenco[i]['nome']}")
+                if len(elenco) > 8 and (fatti % 10 == 0 or fatti == len(elenco)):
+                    log(f"   scaricati {fatti}/{len(elenco)} file ({mb:.0f} MB, {time.time() - t_s:.0f} s)")
         curve = []
         for p in percorsi:
             try:
@@ -1554,7 +1608,25 @@ def analizza_stella(testo, opzioni, log=print, avanzamento=None, ferma=None):
     log("4/6  Calcolo lo spettro di potenza e cerco νmax e Δν…")
     freq, psd, nyq, ris_f = spettro_potenza(t, x, dt)
     sovr = max(1, int(round(ris_f / (freq[1] - freq[0]))))
-    an = analizza_spettro(freq, psd, nyq, ris_f, sovr=sovr, log=log, numax_guida=opzioni.get("numax_guida"))
+    # νmax atteso da log g e Teff del catalogo TIC (solo come guida: cerca tra 1/4 e 4 volte questo valore)
+    rt = info.get("riga_tic") or {}
+    logg_tic, teff_tic = numero(rt.get("logg")), numero(rt.get("Teff")) or 5000.0
+    intervallo, previsto = None, None
+    if logg_tic is not None and not opzioni.get("numax_guida"):
+        previsto = NUMAX_SOLE * 10 ** (logg_tic - LOGG_SOLE) * (teff_tic / TEFF_SOLE) ** -0.5
+        intervallo = (previsto / 4.0, previsto * 4.0)
+        log(f"   νmax atteso dal catalogo TIC (log g {logg_tic:.2f}): circa {previsto:.0f} µHz")
+    if previsto and previsto / 2.0 > 0.9 * nyq:
+        an = {"rilevato": False, "giudizio": "fuori portata", "nyquist": nyq, "risoluzione": ris_f,
+              "motivo": (f"νmax atteso circa {previsto:.0f} µHz, oltre il limite di questi dati "
+                         f"(Nyquist {nyq:.0f} µHz): servono dati a cadenza più corta "
+                         f"(Kepler 1 min o TESS 2 min / 20 s)")}
+    else:
+        an = analizza_spettro(freq, psd, nyq, ris_f, sovr=sovr, log=log, numax_guida=opzioni.get("numax_guida"),
+                              intervallo=intervallo)
+        if previsto and not an.get("numax"):
+            # nessun candidato nell'intervallo: ultima prova su tutto lo spettro
+            an = analizza_spettro(freq, psd, nyq, ris_f, sovr=sovr, log=log)
     # con Kepler: se νmax è troppo vicino a Nyquist (30 min) e ci sono dati a 1 min, l'utente può rifare con «corta»
     if an.get("numax"):
         log(f"   νmax = {an['numax']:.3f} ± {an['e_numax']:.3f} µHz,  Δν = {an['dnu']:.4f} ± {an['e_dnu']:.4f} µHz "
@@ -1575,7 +1647,7 @@ def analizza_stella(testo, opzioni, log=print, avanzamento=None, ferma=None):
     if info.get("kic"):
         cataloghi = cerca_cataloghi(info["kic"], log, ferma)
         for nome, v in cataloghi.items():
-            log(f"   {nome}: νmax {v.get('numax', '–')}, Δν {v.get('dnu', '–')}, stato {v.get('state', v.get('phase', '–'))}")
+            log(f"   {nome}: νmax {v.get('numax', '–')}, Δν {v.get('dnu', '–')}, fase {testo_fase(v)}")
         g3 = cataloghi.get("APOKASC-3", {}).get("gaia")
         if g3:
             info["gaia_dr3"] = g3
@@ -1590,23 +1662,22 @@ def analizza_stella(testo, opzioni, log=print, avanzamento=None, ferma=None):
         log(f"   Teff = {teff[0]:.0f} ± {teff[1]:.0f} K ({teff[2]}), [Fe/H] = {feh[0]:+.2f} ({feh[2]})")
     else:
         log("   Teff non trovata: scrivila a mano nelle opzioni per avere massa e raggio")
-    if an.get("numax") and teff[0]:
+    affidabile = an.get("giudizio") in ("sicuro", "probabile")
+    if an.get("numax") and teff[0] and not affidabile:
+        log("   segnale dubbio: massa, raggio ed età non calcolati")
+    if an.get("numax") and teff[0] and affidabile:
         ris["scala"] = relazioni_scala(an["numax"], an["e_numax"], an["dnu"], an["e_dnu"], teff[0], teff[1])
         s = ris["scala"]
         log(f"   M = {s['M']:.2f} ± {s['e_M']:.2f} M☉, R = {s['R']:.2f} ± {s['e_R']:.2f} R☉, "
             f"log g = {s['logg']:.3f}, ρ = {s['rho']:.3g} ρ☉")
     log("6/6  Età, suono e scheda…")
-    if opzioni.get("eta", True) and an.get("numax") and teff[0]:
+    if opzioni.get("eta", True) and an.get("numax") and teff[0] and affidabile:
         try:
             g = griglia_mist(feh[0], log=log, ferma=ferma,
                              avanzamento=(lambda a, b: avanzamento(a, b or 1, f"MIST: {a / 1e6:.0f} di {b / 1e6:.0f} MB"))
                              if avanzamento else None)
-            stato = None
-            for nome in ("APOKASC-3", "APOKASC-2"):
-                s_ = str(cataloghi.get(nome, {}).get("state") or "").upper()
-                if s_ in ("RGB", "RC"):
-                    stato = s_
-                    break
+            stato = stato_dai_cataloghi(cataloghi)
+            ris["stato_catalogo"] = stato
             ris["eta"] = eta_da_griglia(g, an["numax"], an["e_numax"], an["dnu"], an["e_dnu"], teff[0], teff[1], stato)
             if ris["eta"]:
                 e = ris["eta"]
@@ -1623,7 +1694,7 @@ def analizza_stella(testo, opzioni, log=print, avanzamento=None, ferma=None):
             log(f"   MIST non disponibile: {type(e).__name__}: {e}")
     cartella = cartella_principale / info["chiave"]
     cartella.mkdir(parents=True, exist_ok=True)
-    if opzioni.get("suono", True) and an.get("numax"):
+    if opzioni.get("suono", True) and an.get("numax") and affidabile:
         try:
             ris["suono"] = suono(t, x, dt, an["numax"], an.get("sigma_inviluppo") or fwhm_inviluppo(an["numax"]) / 2.355,
                                  cartella / f"{info['chiave']}_sound.wav")

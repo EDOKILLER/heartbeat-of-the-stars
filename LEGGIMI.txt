@@ -1,4 +1,4 @@
-IL BATTITO DELLE STELLE 1.1 – astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.2 – astrosismologia con Kepler e TESS
 © 2026 Edoardo Battistel
 
 CHE COSA FA
@@ -65,3 +65,13 @@ NOVITÀ DELLA 1.1 (17/11/2026)
    risponde in modo strano riprova (nella prova della 1.0 su KIC 757137 il confronto era rimasto vuoto).
  - Temperatura: prima APOKASC, Yu+2018 e TIC, poi Gaia GSP-Spec (non calibrato: per le giganti può
    dare temperature più basse di 100-200 K, e quindi masse più basse).
+
+NOVITÀ DELLA 1.2 (17/11/2026)
+ - Stelle molto brillanti (es. 16 Cyg A/B): i dati Kepler a 1 min con apertura speciale si trovano
+   cercando per posizione.
+ - νmax atteso da log g e Teff del catalogo TIC: la ricerca avviene tra 1/4 e 4 volte quel valore;
+   se è oltre il limite dei dati (es. stella tipo Sole con soli dati a 30 min) il programma lo dice e
+   non inventa un risultato.
+ - Con segnale «dubbio» niente massa, raggio, età e suono (solo spettro e scheda).
+ - La fase misurata dai cataloghi (APOKASC o Yu+2018: RGB / clump) vincola l'età MIST.
+ - Scaricamento di 4 file alla volta, con l'avanzamento scritto nel registro.
