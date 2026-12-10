@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.2 - astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.3 - astrosismologia con Kepler e TESS
 ==============================================================
 © 2026 Edoardo Battistel
 
@@ -737,6 +737,15 @@ def autotest(con_finestra=True):
             err = max(err, abs(p[i] / pd - 1))
         controlla("spettro = DFT esatta sui tempi veri", err < 1e-6, f"(errore relativo {err:.1e})")
     prova("spettro", t_spettro)
+
+    def t_pesi():
+        rng = np.random.default_rng(2)
+        t = np.arange(20000) * 60 / 86400
+        x = rng.normal(0, 100, t.size)
+        x[t < 3] *= 8                      # tre giorni molto rumorosi
+        w = M.pesi_rumore(t, x, giorni=1.0)
+        controlla("pesi del rumore (tratto rumoroso pesato meno)", np.mean(w[t < 3]) < 0.05 * np.mean(w[t > 4]))
+    prova("pesi", t_pesi)
 
     def t_stelle():
         for nm, dn, dts, giorni, W in ((30, 3.4, 1765.46, 1460, 20), (8, 1.3, 1765.46, 1460, 20),

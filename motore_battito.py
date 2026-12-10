@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.2 - MOTORE (astrosismologia)
+IL BATTITO DELLE STELLE 1.3 - MOTORE (astrosismologia)
 =====================================================
 © 2026 Edoardo Battistel
 
@@ -31,9 +31,9 @@ import numpy as np
 
 warnings.filterwarnings("ignore", message="Covariance of the parameters could not be estimated")
 
-VERSIONE = "1.2"
+VERSIONE = "1.3"
 FIRMA = "© 2026 Edoardo Battistel"
-UA = "BattitoStelle/1.2 (astrosismologia)"
+UA = "BattitoStelle/1.3 (astrosismologia)"
 
 NUMAX_SOLE = 3090.0      # µHz
 DNU_SOLE = 135.1         # µHz
@@ -574,10 +574,37 @@ def unisci_segmenti(curve, log=print):
     return t, x, float(cad) / 86400.0, {"finestra_filtro_giorni": finestra, "n_segmenti": len(T)}
 
 
+def pesi_rumore(t, x, giorni=10.0):
+    """Pesi 1/σ² con σ = rumore locale (differenze tra punti vicini, stima robusta) in blocchi di
+    «giorni»: i tratti più rumorosi della curva di luce contano meno. Media dei pesi = 1."""
+    if t.size < 20:
+        return np.ones_like(x)
+    blocco = np.floor((t - t[0]) / giorni).astype(np.int64)
+    d = np.abs(np.diff(x))
+    b = blocco[1:]
+    stesso = blocco[1:] == blocco[:-1]
+    d, b = d[stesso], b[stesso]
+    nb = int(blocco[-1]) + 1
+    sigma = np.full(nb, np.nan)
+    ordine = np.argsort(b, kind="stable")
+    d, b = d[ordine], b[ordine]
+    inizi = np.searchsorted(b, np.arange(nb))
+    fini = np.searchsorted(b, np.arange(nb), side="right")
+    for i in range(nb):
+        if fini[i] - inizi[i] >= 5:
+            sigma[i] = 1.4826 * np.median(d[inizi[i]:fini[i]]) / math.sqrt(2)
+    ok = np.isfinite(sigma) & (sigma > 0)
+    if not np.any(ok):
+        return np.ones_like(x)
+    sigma[~ok] = np.median(sigma[ok])
+    w = 1.0 / sigma[blocco] ** 2
+    return w / np.mean(w)
+
+
 # =============================================================================
 # SPETTRO DI POTENZA
 # =============================================================================
-def spettro_potenza(t, x, dt, sovracampionamento=None, n_taylor=None, nu_max_uHz=None):
+def spettro_potenza(t, x, dt, sovracampionamento=None, n_taylor=None, nu_max_uHz=None, pesi=None):
     """Spettro di potenza esatto sui tempi veri (DFT), calcolato con FFT su griglia regolare più
     lo sviluppo di Taylor degli scarti δ = t - griglia (scarti ≤ dt/2).
     Restituisce freq (µHz), psd (ppm²/µHz), nyquist (µHz), risoluzione (µHz)."""
@@ -603,6 +630,8 @@ def spettro_potenza(t, x, dt, sovracampionamento=None, n_taylor=None, nu_max_uHz
         while termine > 1e-7 and n_taylor < 40:
             termine *= z / n_taylor
             n_taylor += 1
+    w = np.ones_like(x) if pesi is None else np.asarray(pesi, float)
+    xw = x * w
     X = np.zeros(m, complex)
     coeff = np.ones(m, complex)
     fattore = -2j * np.pi * freq_d
@@ -611,11 +640,11 @@ def spettro_potenza(t, x, dt, sovracampionamento=None, n_taylor=None, nu_max_uHz
         if j > 0:
             coeff = coeff * fattore / j
             potenza_delta = potenza_delta * delta
-        a = np.bincount(k, weights=x * potenza_delta, minlength=n)
+        a = np.bincount(k, weights=xw * potenza_delta, minlength=n)
         X += coeff * rfft(a, npad)[:m]
-    nvalidi = x.size
     dt_s = dt * 86400.0
-    psd = 2.0 * np.abs(X) ** 2 * dt_s / nvalidi * 1e-6      # ppm²/µHz
+    # con i pesi: PSD = 2 dt |Σ w x e^{-iωt}|² / Σ w² (senza pesi = 2 dt |X|² / N)
+    psd = 2.0 * np.abs(X) ** 2 * dt_s / float(np.sum(w ** 2)) * 1e-6      # ppm²/µHz
     freq = freq_d / 0.0864                                   # 1/giorno -> µHz
     nyq = nyq_d / 0.0864
     ris = 1.0 / ((t[-1] - t[0]) * 0.0864)
@@ -783,8 +812,8 @@ def _adatta_binnato(fb, pb, cont, nyq, numax0, W0, sovr=1, q_iniziale=None):
         m = modello_fondo(fb, nyq, W, a1, b1, a2, b2, H, nm, sg)
         return (np.log(pb) - np.log(m)) * peso
 
-    bassi = np.log([1e-9, a0 / 30, b10 / 4, a0 / 30, b20 / 4, H0 / 300, numax0 / 1.5, s0 / 4])
-    alti = np.log([W0 * 100 + 1, a0 * 30, b10 * 4, a0 * 30, b20 * 4, H0 * 300, numax0 * 1.5, s0 * 4])
+    bassi = np.log([1e-9, a0 / 30, b10 / 4, a0 / 30, b20 / 4, H0 / 300, numax0 / 1.5, s0 / 1.7])
+    alti = np.log([W0 * 100 + 1, a0 * 30, b10 * 4, a0 * 30, b20 * 4, H0 * 300, numax0 * 1.5, s0 * 1.7])
     q0 = q_iniziale if q_iniziale is not None else np.log([max(W0, 1e-9), a0, b10, a0, b20, H0, numax0, s0])
     q0 = np.clip(q0, bassi + 1e-6, alti - 1e-6)
     r = least_squares(residui, q0, bounds=(bassi, alti), max_nfev=3000)
@@ -825,39 +854,91 @@ def _prova_candidato(freq, psd, nyq, sovr, numax0):
     return fondo, bg, snr, r
 
 
-def analizza_spettro(freq, psd, nyq, ris, sovr=2, n_mc=40, seme=1, log=print, numax_guida=None, intervallo=None):
-    """Tutta l'analisi sullo spettro. Restituisce dict dei risultati (anche se non trova oscillazioni)."""
+def nitidezza_piegatura(fs, snr, nm, d, quanti=4, nbin=60):
+    """Spettro «piegato» modulo d attorno a νmax: massimo/media del profilo (più alto = creste allineate)."""
+    sel = (fs > nm - quanti * d) & (fs < nm + quanti * d)
+    if np.sum(sel) < 3 * nbin:
+        return float("nan")
+    i = ((fs[sel] % d) / d * nbin).astype(int) % nbin
+    cont = np.bincount(i, minlength=nbin)
+    prof = np.bincount(i, weights=snr[sel], minlength=nbin) / np.maximum(cont, 1)
+    return float(prof.max() / prof.mean())
+
+
+def dnu_piegatura(fs, snr, nm, d0, ampiezza=0.08, prove=321):
+    """Rifinisce Δν cercando, entro ±8 % del valore dell'autocorrelazione, il passo che allinea meglio
+    le creste dei modi nel diagramma échelle (utile con i modi misti delle subgiganti)."""
+    from scipy.ndimage import gaussian_filter1d
+    df = fs[1] - fs[0]
+    sl = gaussian_filter1d(snr, max(1.0, 0.01 * d0 / df))
+    passi = np.linspace((1 - ampiezza) * d0, (1 + ampiezza) * d0, prove)
+    v = np.array([nitidezza_piegatura(fs, sl, nm, d) for d in passi])
+    if not np.any(np.isfinite(v)):
+        return None, None, None
+    j = int(np.nanargmax(v))
+    return float(passi[j]), float(v[j]), float(nitidezza_piegatura(fs, sl, nm, d0))
+
+
+def _raggruppa(freq, psd, b):
+    """Media di b punti consecutivi dello spettro (spettro di lavoro più leggero)."""
+    if b <= 1:
+        return freq, psd
+    n = (freq.size // b) * b
+    return freq[:n].reshape(-1, b).mean(axis=1), psd[:n].reshape(-1, b).mean(axis=1)
+
+
+def _valuta_candidato(freq, psd, nyq, sovr, c):
+    fondo, bg, snr, r = _prova_candidato(freq, psd, nyq, sovr, c[0])
+    if r is None:
+        return None
+    nm_c, sg_c = fondo["numax"], fondo["sigma"]
+    i1, i2 = np.searchsorted(freq, [nm_c - sg_c, nm_c + sg_c])
+    z_e = (float(np.mean(snr[i1:i2])) - 1.0) * math.sqrt(max(i2 - i1, 1) / sovr) if i2 > i1 + 5 else 0.0
+    valore = r[2] + 0.5 * min(max(z_e, 0.0), 12.0)
+    return (c, fondo, bg, snr, r, valore, z_e)
+
+
+def analizza_spettro(freq_tutto, psd_tutto, nyq, ris, sovr=2, n_mc=40, seme=1, log=print, numax_guida=None,
+                     intervallo=None):
+    """Tutta l'analisi sullo spettro. Restituisce dict dei risultati (anche se non trova oscillazioni).
+    Per velocità lavora su spettri raggruppati: al massimo ~150 000 punti per la ricerca dei candidati,
+    ~250 punti per Δν per l'analisi di ciascun candidato (le statistiche ne tengono conto)."""
     ris_d = {"rilevato": False, "nyquist": nyq, "risoluzione": ris}
+    df0 = freq_tutto[1] - freq_tutto[0]
     if numax_guida:
         candidati, griglia, punteggi = [(float(numax_guida), dnu_atteso(numax_guida), float("nan"))], None, None
     else:
-        candidati, griglia, punteggi = cerca_candidati(freq, psd, nyq, ris, sovr, intervallo=intervallo)
+        b1 = max(1, int(math.ceil(freq_tutto.size / 150000)))
+        f1, p1 = _raggruppa(freq_tutto, psd_tutto, b1)
+        candidati, griglia, punteggi = cerca_candidati(f1, p1, nyq, ris, sovr / b1, intervallo=intervallo)
     if not candidati:
         ris_d["motivo"] = "spettro troppo corto o troppo rumoroso per cercare le oscillazioni"
         return ris_d
     ris_d.update({"griglia_ricerca": griglia, "punteggi_ricerca": punteggi, "candidati": candidati})
-    migliore = None
+    migliore, lavoro = None, None
     for c in candidati:
+        b2 = max(1, int(dnu_atteso(c[0]) / (250 * df0)))
+        f2, p2 = _raggruppa(freq_tutto, psd_tutto, b2)
         try:
-            fondo, bg, snr, r = _prova_candidato(freq, psd, nyq, sovr, c[0])
+            v = _valuta_candidato(f2, p2, nyq, sovr / b2, c)
         except Exception:
-            continue
-        if r is None:
-            continue
-        nm_c, sg_c = fondo["numax"], fondo["sigma"]
-        i1, i2 = np.searchsorted(freq, [nm_c - sg_c, nm_c + sg_c])
-        z_e = (float(np.mean(snr[i1:i2])) - 1.0) * math.sqrt(max(i2 - i1, 1) / sovr) if i2 > i1 + 5 else 0.0
-        valore = r[2] + 0.5 * min(max(z_e, 0.0), 12.0)
-        if migliore is None or valore > migliore[5]:
-            migliore = (c, fondo, bg, snr, r, valore, z_e)
+            v = None
+        if v is not None and (migliore is None or v[5] > migliore[5]):
+            migliore, lavoro = v, (f2, p2, sovr / b2)
     if migliore is None:
         ris_d["motivo"] = "non riesco a misurare Δν"
         return ris_d
+    freq, psd, sovr = lavoro
     c, fondo, bg, snr, (d, picco, z, lag, acf), valore, z_e = migliore
     nm, sg = fondo["numax"], fondo["sigma"]
     ris_d.update({"numax_candidato": c[0], "dnu_candidato": c[1], "z_pettine": c[2]})
     ris_d["fondo"] = {k: v for k, v in fondo.items() if k not in ("binnato", "cont", "q")}
     ris_d["binnato"] = fondo["binnato"]
+    # rifinitura di Δν con la piegatura dello spettro (se allinea le creste chiaramente meglio)
+    d_acf = d
+    d_pieg, v_pieg, v_acf = dnu_piegatura(freq, snr, nm, d)
+    if d_pieg and v_acf and v_pieg > 1.4 * v_acf:
+        d = d_pieg
     snr_medio = float(np.mean(snr[(freq > nm - sg) & (freq < nm + sg)])) if sg > 0 else float("nan")
     rapporto = d / dnu_atteso(nm)
     forma_ok = (snr_medio > 1.1) and 0.6 < rapporto < 1.5
@@ -889,20 +970,23 @@ def analizza_spettro(freq, psd, nyq, ris, sovr=2, n_mc=40, seme=1, log=print, nu
     limite = gaussian_filter1d(psd[sel], max(1.0, d / 25 / df))
     ds = []
     for _ in range(n_mc):
-        sim = limite * rng.exponential(1.0, fs.size)
+        k = max(1.0, 1.0 / sovr)
+        sim = limite * rng.gamma(k, 1.0 / k, fs.size)
         r = pettine(fs, sim / bgs, nm, d, sovr, l1f=0.85, l2f=1.15)
         if r is not None:
             ds.append(r[0])
     e_nm = float(np.std(nms)) if len(nms) > 4 else 0.05 * nm
     e_d = float(np.std(ds)) if len(ds) > 5 else 0.02 * d
     e_nm = max(e_nm, 0.01 * nm, df)
-    e_d = max(e_d, 0.003 * d, df / 2)
+    e_d = max(e_d, 0.003 * d, df / 2, abs(d - d_acf) / 2)
     # ampiezza dei modi radiali al νmax (Kjeldsen et al. 2008, c ≈ 3,04)
     amp = math.sqrt(max(fondo["H"], 0) * d / 3.04)
 
+    bg_tutto = modello_fondo(freq_tutto, nyq, fondo["W"], fondo["a1"], fondo["b1"], fondo["a2"], fondo["b2"],
+                             inviluppo=False)
     ris_d.update({"rilevato": bool(rilevato), "giudizio": giudizio, "numax": nm, "e_numax": e_nm, "dnu": d, "e_dnu": e_d,
-                  "sigma_inviluppo": sg, "z_dnu": z, "z_eccesso": z_e, "snr_medio": snr_medio, "ampiezza_ppm": amp,
-                  "acf_lag": lag, "acf": acf, "bg": bg, "snr": snr, "n_mc": len(ds)})
+                  "sigma_inviluppo": sg, "dnu_acf": d_acf, "z_dnu": z, "z_eccesso": z_e, "snr_medio": snr_medio, "ampiezza_ppm": amp,
+                  "acf_lag": lag, "acf": acf, "bg": bg_tutto, "snr": snr, "f_snr": freq, "n_mc": len(ds)})
     if probabile:
         ris_d["motivo"] = (f"gobba delle oscillazioni chiara (eccesso z = {z_e:.1f}) ma pettine debole (z = {z:.1f}): "
                            f"νmax affidabile, Δν da controllare")
@@ -1274,6 +1358,7 @@ def disegna_pannelli(fig, ris, compatto=False):
 
     if an.get("numax") and an.get("dnu"):
         nm, d = an["numax"], an["dnu"]
+        f = an.get("f_snr", f)
         sel = (f > nm - 5 * d) & (f < nm + 5 * d)
         snr = an["snr"][sel]
         fs = f[sel]
@@ -1426,7 +1511,9 @@ def scrivi_scheda(ris, cartella):
             "expansion of the offsets from a regular grid; long-term trends removed with an 8-day (Kepler) or 4-day (TESS) "
             "Gaussian high-pass filter. νmax: centre of the Gaussian envelope fitted together with the background "
             "(two Harvey components + white noise, sinc² apodization) on the log-binned spectrum. Δν: peak of the "
-            "autocorrelation of the background-normalised spectrum around νmax. Detection: comb significance z and "
+            "autocorrelation of the background-normalised spectrum around νmax, replaced by the step that best aligns "
+            "the échelle ridges when this is much sharper (mixed modes in subgiants). Data weighted by the local noise "
+            "(1/σ² in 10-day blocks). Detection: comb significance z and "
             "power-excess significance (YES: z ≥ 5.5, or z ≥ 4.5 with excess ≥ 10; PROBABLE: clear excess, weak comb). "
             "Uncertainties from Monte-Carlo resampling (refit of the binned spectrum for νmax, autocorrelation for Δν). "
             f"Scaling relations with solar references νmax☉ = {NUMAX_SOLE:.0f} µHz, Δν☉ = {DNU_SOLE} µHz, "
@@ -1606,7 +1693,11 @@ def analizza_stella(testo, opzioni, log=print, avanzamento=None, ferma=None):
     cad_testo = f"{cad_s / 60:.1f}-min cadence" if cad_s >= 60 else f"{cad_s:.0f}-s cadence"
     log(f"   {t.size} punti su {t[-1] - t[0]:.0f} giorni, cadenza {cad_s:.0f} s, dispersione {np.std(x):.0f} ppm")
     log("4/6  Calcolo lo spettro di potenza e cerco νmax e Δν…")
-    freq, psd, nyq, ris_f = spettro_potenza(t, x, dt)
+    pesi = pesi_rumore(t, x)
+    var_pesi = float(np.max(pesi) / np.min(pesi))
+    if var_pesi > 2:
+        log(f"   rumore non uniforme (pesi da {np.min(pesi):.2f} a {np.max(pesi):.2f}): i tratti rumorosi contano meno")
+    freq, psd, nyq, ris_f = spettro_potenza(t, x, dt, pesi=pesi)
     sovr = max(1, int(round(ris_f / (freq[1] - freq[0]))))
     # νmax atteso da log g e Teff del catalogo TIC (solo come guida: cerca tra 1/4 e 4 volte questo valore)
     rt = info.get("riga_tic") or {}
@@ -1631,6 +1722,9 @@ def analizza_stella(testo, opzioni, log=print, avanzamento=None, ferma=None):
     if an.get("numax"):
         log(f"   νmax = {an['numax']:.3f} ± {an['e_numax']:.3f} µHz,  Δν = {an['dnu']:.4f} ± {an['e_dnu']:.4f} µHz "
             f"(oscillazioni: {an.get('giudizio', 'dubbio').upper()}; pettine z = {an['z_dnu']:.1f}, eccesso z = {an.get('z_eccesso', 0):.1f})")
+        if an.get("dnu_acf") and abs(an["dnu"] - an["dnu_acf"]) > 1e-9:
+            log(f"   Δν rifinito con la piegatura dello spettro (l'autocorrelazione dava {an['dnu_acf']:.4f} µHz: "
+                f"probabili modi misti)")
         if an.get("motivo"):
             log("   " + an["motivo"])
         if an["numax"] > 0.8 * nyq:

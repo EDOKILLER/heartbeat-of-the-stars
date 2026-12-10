@@ -1,4 +1,4 @@
-Il battito delle stelle 1.2 – autotest – Python 3.14.4
+Il battito delle stelle 1.3 – autotest – Python 3.14.4
 [ok] nome «KIC 757137» {'tipo': 'kic', 'valore': 757137}
 [ok] nome «kplr000757137» {'tipo': 'kic', 'valore': 757137}
 [ok] nome «TIC 261136679» {'tipo': 'tic', 'valore': 261136679}
@@ -6,23 +6,24 @@ Il battito delle stelle 1.2 – autotest – Python 3.14.4
 [ok] nome «16 Cyg A» {'tipo': 'nome', 'valore': '16 Cyg A'}
 [ok] relazioni di scala sul Sole 
 [ok] spettro = DFT esatta sui tempi veri (errore relativo 2.0e-10)
-[ok] stella simulata νmax 30, Δν 3.4 → νmax 29.68 ± 0.41, Δν 3.403 ± 0.010
+[ok] pesi del rumore (tratto rumoroso pesato meno) 
+[ok] stella simulata νmax 30, Δν 3.4 → νmax 29.65 ± 1.07, Δν 3.403 ± 0.010
 [ok] stella simulata νmax 8, Δν 1.3 → νmax 7.48 ± 0.29, Δν 1.292 ± 0.009
-[ok] stella simulata νmax 2200, Δν 103 → νmax 2254.75 ± 22.55, Δν 102.851 ± 0.535
+[ok] stella simulata νmax 2200, Δν 103 → νmax 2261.03 ± 58.28, Δν 102.863 ± 0.627
 [ok] solo rumore: nessuna oscillazione inventata 
 [ok] lettura delle tabelle VizieR {'KIC': '757137', 'numax': '29.99', 'Delnu': '3.399', 'Teff': '4751'}
 [ok] tracce MIST: lettura del pacchetto .txz (17500 punti)
 [ok] età dalla griglia (stella simulata di 1,2 M☉) → M 1.20, età 6.82 Gyr (vera 6.82)
 [ok] lettura di una curva di luce FITS 
-[ok] analisi completa (curve FITS simulate) → νmax 29.72, Δν 3.4026
+[ok] analisi completa (curve FITS simulate) → νmax 29.47, Δν 3.4027
 [ok] massa e raggio (Teff dall'intestazione FITS) 
 [ok] età MIST 
-[ok] scheda PDF e PNG (150090 e 312501 byte)
-[ok] suono WAV (17.1 s)
+[ok] scheda PDF e PNG (115493 e 322963 byte)
+[ok] suono WAV (17.0 s)
 [ok] CSV 
 [ok] finestra aperta (classe Battitostelle)
 [ok] classe della finestra per l'icona Battitostelle
 [ok] grafico e barra di matplotlib (4 grafici)
 [ok] finestra chiusa senza errori 
 
-25/25 prove superate.  TUTTO OK
+26/26 prove superate.  TUTTO OK

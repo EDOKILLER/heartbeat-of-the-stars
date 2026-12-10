@@ -1,4 +1,4 @@
-IL BATTITO DELLE STELLE 1.2 – astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.3 – astrosismologia con Kepler e TESS
 © 2026 Edoardo Battistel
 
 CHE COSA FA
@@ -75,3 +75,12 @@ NOVITÀ DELLA 1.2 (17/11/2026)
  - Con segnale «dubbio» niente massa, raggio, età e suono (solo spettro e scheda).
  - La fase misurata dai cataloghi (APOKASC o Yu+2018: RGB / clump) vincola l'età MIST.
  - Scaricamento di 4 file alla volta, con l'avanzamento scritto nel registro.
+
+NOVITÀ DELLA 1.3 (17/11/2026)
+ - I tratti rumorosi della curva di luce contano meno (pesi 1/σ² in blocchi di 10 giorni): 16 Cyg A
+   passa da νmax 1865 (sbagliato) a 2227 µHz (letteratura 2188).
+ - Δν: se l'autocorrelazione è ingannata dai modi misti (subgiganti), il programma usa il passo che
+   allinea meglio le creste del diagramma échelle: «Gemma» passa da Δν 48,1 a 50,4 (letteratura 50,5).
+ - Analisi molto più veloce sui dati a 1 minuto (16 Cyg A: da 9 minuti a pochi secondi dopo lo
+   scaricamento): lo spettro di lavoro viene raggruppato (circa 250 punti per Δν).
+ - Gaussiana dell'inviluppo con larghezza limitata a un fattore 1,7 da quella attesa.
