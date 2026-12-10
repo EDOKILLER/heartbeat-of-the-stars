@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.10 - astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.11 - astrosismologia con Kepler e TESS
 ==============================================================
 © 2026 Edoardo Battistel
 
@@ -165,6 +165,7 @@ def crea_app(tk, ttk, tkfont):
             self.ordine = []
             self.attuale = None
             self.suonando = None
+            self.suonando_chiave = None
             self.cartella = Path(self.cfg.get("cartella") or M.cartella_risultati_predefinita())
             self._icona()
             self.stile = ttk.Style(self)
@@ -225,12 +226,15 @@ def crea_app(tk, ttk, tkfont):
             pulsanti = RigaACapo(basso)
             pulsanti.pack(fill="x")
             self.riga_pulsanti = pulsanti
-            self.b_ascolta = ttk.Button(pulsanti, text="Ascolta la stella", command=self.ascolta, state="disabled")
+            self.b_ascolta = ttk.Button(pulsanti, text="Ascolta la stella", command=lambda: self.ascolta("wav"),
+                                        state="disabled")
+            self.b_modi = ttk.Button(pulsanti, text="Ascolta i modi", command=lambda: self.ascolta("wav_modi"),
+                                     state="disabled")
             self.b_pdf = ttk.Button(pulsanti, text="Apri la scheda PDF", command=self.apri_pdf, state="disabled")
             self.b_cart = ttk.Button(pulsanti, text="Apri la cartella dei risultati", command=self.apri_cartella)
             self.b_cambia = ttk.Button(pulsanti, text="Cambia cartella…", command=self.cambia_cartella)
             self.b_guida = ttk.Button(pulsanti, text="Guida", command=self.guida)
-            for b_ in (self.b_ascolta, self.b_pdf, self.b_cart, self.b_cambia, self.b_guida):
+            for b_ in (self.b_ascolta, self.b_modi, self.b_pdf, self.b_cart, self.b_cambia, self.b_guida):
                 pulsanti.aggiungi(b_)
             self.l_cartella = EtichettaACapo(basso, text="")
             self.l_cartella.pack(fill="x")
@@ -570,41 +574,63 @@ def crea_app(tk, ttk, tkfont):
                 import warnings
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore", UserWarning)     # finestra piccola: niente avvisi
-                    self.figura.tight_layout()
+                    self.figura.tight_layout(h_pad=1.6, w_pad=1.2)
             except Exception as e:
                 self.scrivi(f"(grafico non disegnato: {e})")
             self.tela.draw_idle()
             self.b_ascolta.configure(state="normal" if ris.get("wav") else "disabled")
+            self.b_modi.configure(state="normal" if ris.get("wav_modi") else "disabled")
             self.b_pdf.configure(state="normal" if ris.get("pdf") else "disabled")
 
         # ------------------------------------------------------------ pulsanti
-        def ascolta(self):
+        def ascolta(self, chiave="wav"):
+            """Suona il WAV della stella («wav» = curva di luce accelerata, «wav_modi» = accordo dei modi);
+            premendo di nuovo lo stesso pulsante il suono si ferma."""
             ris = self.risultati.get(self.attuale or "")
-            if not ris or not ris.get("wav"):
-                return
+            pulsante = self.b_modi if chiave == "wav_modi" else self.b_ascolta
+            testo = "Ascolta i modi" if chiave == "wav_modi" else "Ascolta la stella"
             if self.suonando and self.suonando.poll() is None:
                 self.suonando.terminate()
+                fermato = self.suonando_chiave
                 self.suonando = None
-                self.b_ascolta.configure(text="Ascolta la stella")
+                self._rimetti_testi_suono()
+                if fermato == chiave:
+                    return
+            if not ris or not ris.get(chiave):
                 return
             for prog in ("paplay", "pw-play", "aplay"):
                 if shutil.which(prog):
-                    self.suonando = subprocess.Popen([prog, str(ris["wav"])], env=ambiente_esterno(),
+                    self.suonando = subprocess.Popen([prog, str(ris[chiave])], env=ambiente_esterno(),
                                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    self.b_ascolta.configure(text="Ferma il suono")
+                    self.suonando_chiave = chiave
+                    pulsante.configure(text="Ferma il suono")
                     self.after(500, self._controlla_suono)
-                    so = ris.get("suono") or {}
-                    if so:
-                        self.stato.set(f"Suono: curva di luce accelerata {so['k']:.3g} volte; νmax diventa una nota "
-                                       f"di {so['nota_hz']:.0f} Hz ({so['durata_s']:.0f} s).")
+                    if chiave == "wav":
+                        so = ris.get("suono") or {}
+                        if so:
+                            self.stato.set(f"Suono della stella: la curva di luce vera accelerata {so['k']:.3g} volte; "
+                                           f"νmax diventa una nota di {so['nota_hz']:.0f} Hz ({so['durata_s']:.0f} s). "
+                                           f"Le oscillazioni sono eccitate a caso dalla convezione: si sente un fruscio "
+                                           f"che pulsa, non note pulite.")
+                    else:
+                        sm = ris.get("suono_modi") or {}
+                        if sm:
+                            self.stato.set(f"Accordo dei modi: {sm['n_modi']} modi trovati nello spettro, suonati come "
+                                           f"note pulite da {sm['da_hz']:.0f} a {sm['a_hz']:.0f} Hz, con gli stessi "
+                                           f"rapporti di frequenza della stella ({sm['durata_s']:.0f} s).")
                     return
-            apri_esterno(ris["wav"])
+            apri_esterno(ris[chiave])
+            del testo
+
+        def _rimetti_testi_suono(self):
+            self.b_ascolta.configure(text="Ascolta la stella")
+            self.b_modi.configure(text="Ascolta i modi")
 
         def _controlla_suono(self):
             if self.suonando and self.suonando.poll() is None:
                 self.after(500, self._controlla_suono)
             else:
-                self.b_ascolta.configure(text="Ascolta la stella")
+                self._rimetti_testi_suono()
 
         def apri_pdf(self):
             ris = self.risultati.get(self.attuale or "")
@@ -982,6 +1008,8 @@ def autotest(con_finestra=True):
         with _w.open(str(wav)) as w:
             durata = w.getnframes() / w.getframerate()
         controlla("suono WAV", 3 < durata <= 31, f"({durata:.1f} s)")
+        controlla("accordo dei modi WAV", ris.get("wav_modi") is not None and ris["wav_modi"].stat().st_size > 100000,
+                  str(ris.get("suono_modi")))
         controlla("CSV", (ris["cartella"] / f"{ris['chiave']}_results.csv").exists()
                   and (tmp / "risultati" / "all_results.csv").exists())
         risultato["ris"] = ris

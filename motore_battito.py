@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.10 - MOTORE (astrosismologia)
+IL BATTITO DELLE STELLE 1.11 - MOTORE (astrosismologia)
 =====================================================
 © 2026 Edoardo Battistel
 
@@ -31,9 +31,9 @@ import numpy as np
 
 warnings.filterwarnings("ignore", message="Covariance of the parameters could not be estimated")
 
-VERSIONE = "1.10"
+VERSIONE = "1.11"
 FIRMA = "© 2026 Edoardo Battistel"
-UA = "BattitoStelle/1.10 (astrosismologia)"
+UA = "BattitoStelle/1.11 (astrosismologia)"
 
 NUMAX_SOLE = 3090.0      # µHz
 DNU_SOLE = 135.1         # µHz
@@ -1299,13 +1299,67 @@ def eta_da_griglia(g, numax, e_numax, dnu, e_dnu, teff, e_teff, stato_noto=None)
 # =============================================================================
 # SUONO
 # =============================================================================
+def nota_per_numax(numax):
+    """Nota (Hz) a cui si porta νmax: abbastanza acuta per le casse di un portatile (circa 600 Hz per una
+    gigante con νmax 30 µHz, più acuta per le stelle tipo Sole), tra 200 e 3000 Hz."""
+    return float(min(max(600.0 * (numax / 30.0) ** 0.3, 200.0), 3000.0))
+
+
+def _scrivi_wav(y, percorso, campionamento=44100, sfuma=0.3):
+    picco = np.percentile(np.abs(y), 99.9) if y.size else 1.0
+    y = np.clip(y / (picco or 1.0) * 0.8, -1, 1)
+    sf = int(sfuma * campionamento)
+    if y.size > 2 * sf:
+        y[:sf] *= np.linspace(0, 1, sf)
+        y[-sf:] *= np.linspace(1, 0, sf)
+    with wave.open(str(percorso), "wb") as wv:
+        wv.setnchannels(1)
+        wv.setsampwidth(2)
+        wv.setframerate(campionamento)
+        wv.writeframes((y * 32767).astype("<i2").tobytes())
+    return y.size / campionamento
+
+
+def suono_modi(an, percorso, durata=14.0, campionamento=44100, seme=7, max_modi=30):
+    """«Accordo dei modi»: i picchi dei modi di oscillazione trovati nello spettro diventano note pulite,
+    alle stesse frequenze relative (stesso fattore k del suono vero) e con la loro intensità; ogni nota
+    sale e scende lentamente, come i modi della stella che vengono eccitati e smorzati di continuo."""
+    from scipy.ndimage import gaussian_filter1d
+    from scipy.signal import find_peaks
+    nm, d = an["numax"], an["dnu"]
+    fs, snr = an["f_snr"], an["snr"]
+    df = fs[1] - fs[0]
+    sel = (fs > nm - 4.5 * d) & (fs < nm + 4.5 * d)
+    f, s_ = fs[sel], gaussian_filter1d(snr[sel], max(1.0, 0.01 * d / df))
+    picchi, prop = find_peaks(s_, height=max(4.0, np.percentile(s_, 90)), distance=max(1, int(0.06 * d / df)))
+    if picchi.size == 0:
+        raise RuntimeError("nessun modo abbastanza forte per l'accordo")
+    ordine = np.argsort(prop["peak_heights"])[::-1][:max_modi]
+    freq_m, alt = f[picchi[ordine]], prop["peak_heights"][ordine]
+    nota = nota_per_numax(nm)
+    k = nota / nm                                    # stesso rapporto: νmax → nota
+    rng = np.random.default_rng(seme)
+    n = int(durata * campionamento)
+    tt = np.arange(n) / campionamento
+    y = np.zeros(n)
+    tg = np.linspace(0, durata, int(durata * 50) + 1)        # inviluppo calcolato a 50 punti al secondo
+    for fm, h in zip(freq_m, alt):
+        # inviluppo lento e casuale (eccitazione e smorzamento), tempo scala ~1,5 s
+        nodi = rng.rayleigh(1.0, int(durata / 0.75) + 3)
+        inv = gaussian_filter1d(np.interp(tg, np.linspace(0, durata, nodi.size), nodi), 0.3 * 50)
+        inv = np.interp(tt, tg, inv)
+        y += np.sqrt(max(h - 1.0, 0.1)) * inv * np.sin(2 * np.pi * fm * k * tt + rng.uniform(0, 2 * np.pi))
+    durata_vera = _scrivi_wav(y, percorso, campionamento, sfuma=0.8)
+    return {"n_modi": int(freq_m.size), "nota_hz": nota, "durata_s": durata_vera,
+            "da_hz": float(freq_m.min() * k), "a_hz": float(freq_m.max() * k)}
+
+
 def suono(t, x, dt, numax, sigma_env, percorso, durata_max=30.0, campionamento=44100):
     """Le oscillazioni portate nell'udibile: si filtra la curva di luce attorno a νmax e la si
     accelera di un fattore k, scelto in modo che νmax diventi una nota tra ~90 Hz e ~2 kHz.
     Restituisce dict con fattore k, frequenza della nota per νmax e durata."""
     from scipy.fft import rfft, irfft, next_fast_len
-    f_audio = 220.0 * (numax / 30.0) ** 0.5
-    f_audio = min(max(f_audio, 80.0), 2000.0)
+    f_audio = nota_per_numax(numax)
     k = f_audio / (numax * 1e-6)
     dt_s = dt * 86400.0
     celle_max = int(durata_max * k / dt_s)
@@ -1337,17 +1391,7 @@ def suono(t, x, dt, numax, sigma_env, percorso, durata_max=30.0, campionamento=4
     if y.size < campionamento * 4 and y.size > 0:
         ripeti = int(math.ceil(campionamento * 4 / y.size))
         y = np.tile(y, ripeti)
-    picco = np.percentile(np.abs(y), 99.9) if y.size else 1.0
-    y = np.clip(y / (picco or 1.0) * 0.8, -1, 1)
-    sf = int(0.3 * campionamento)
-    if y.size > 2 * sf:
-        y[:sf] *= np.linspace(0, 1, sf)
-        y[-sf:] *= np.linspace(1, 0, sf)
-    with wave.open(str(percorso), "wb") as wv:
-        wv.setnchannels(1)
-        wv.setsampwidth(2)
-        wv.setframerate(campionamento)
-        wv.writeframes((y * 32767).astype("<i2").tobytes())
+    _scrivi_wav(y, percorso, campionamento)
     return {"k": k, "nota_hz": f_audio, "durata_s": y.size / campionamento}
 
 
@@ -1542,6 +1586,10 @@ def testo_risultati_inglese(ris):
         so = ris["suono"]
         righe.append(f"Sound: light curve sped up {so['k']:.3g} times, νmax → {so['nota_hz']:.0f} Hz "
                      f"({so['durata_s']:.0f} s)")
+    if ris.get("suono_modi"):
+        sm = ris["suono_modi"]
+        righe.append(f"Mode chord: {sm['n_modi']} detected modes as pure tones, {sm['da_hz']:.0f}–{sm['a_hz']:.0f} Hz "
+                     f"(same frequency ratios)")
     return righe
 
 
@@ -1876,6 +1924,13 @@ def analizza_stella(testo, opzioni, log=print, avanzamento=None, ferma=None):
             ris["wav"] = cartella / f"{info['chiave']}_sound.wav"
         except Exception as e:
             log(f"   suono non creato: {e}")
+        try:
+            ris["suono_modi"] = suono_modi(an, cartella / f"{info['chiave']}_modes.wav")
+            ris["wav_modi"] = cartella / f"{info['chiave']}_modes.wav"
+            so = ris["suono_modi"]
+            log(f"   accordo dei modi: {so['n_modi']} modi, da {so['da_hz']:.0f} a {so['a_hz']:.0f} Hz")
+        except Exception as e:
+            log(f"   accordo dei modi non creato: {e}")
     png, pdf = scrivi_scheda(ris, cartella)
     scrivi_csv(ris, cartella, cartella_principale)
     ris["png"], ris["pdf"], ris["cartella"] = png, pdf, cartella

@@ -1,4 +1,4 @@
-IL BATTITO DELLE STELLE 1.10 – astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.11 – astrosismologia con Kepler e TESS
 © 2026 Edoardo Battistel
 
 CHE COSA FA
@@ -43,7 +43,8 @@ RISULTATI (in inglese) in ~/Scrivania/Astronomia/Battito_stelle/<stella>/
  <stella>_results.csv            i numeri
  <stella>_power_spectrum.csv     lo spettro di potenza
  <stella>_light_curve.csv        la curva di luce pulita (ppm)
- <stella>_sound.wav              il suono
+ <stella>_sound.wav              il suono vero (curva di luce accelerata)
+ <stella>_modes.wav              l'accordo dei modi (note pulite)
  all_results.csv                 una riga per ogni stella analizzata (nella cartella principale)
 
 COME LEGGERE IL GIUDIZIO
@@ -131,3 +132,13 @@ NOVITÀ DELLA 1.10 (19/11/2026)
  - Le scritte del grafico crescono con la «Dimensione testo» (nella 1.9 a 200 % erano più piccole che
    a 150 %: matplotlib adatta da solo i dpi alla densità dello schermo e annullava la regolazione).
  - «Analizza», «Ferma» ed «Esempi» in fila sotto la casella delle stelle: più spazio per il registro.
+
+NOVITÀ DELLA 1.11 (19/11/2026)
+ - Due suoni. «Ascolta la stella»: la curva di luce vera accelerata. Le oscillazioni delle giganti e
+   delle stelle tipo Sole sono eccitate a caso dalla convezione (come una campana colpita di continuo da
+   granelli di sabbia): si sente un fruscio che pulsa, non note pulite. «Ascolta i modi»: i picchi dei
+   modi trovati nello spettro suonati come note pulite, con gli stessi rapporti di frequenza, che salgono
+   e scendono lentamente: si sente il «pettine» come un accordo.
+ - Suoni più acuti (νmax → circa 600 Hz per una gigante con νmax 30 µHz, circa 2 kHz per 16 Cyg A):
+   nella 1.10 a 220 Hz le casse del portatile davano un brontolio.
+ - Più spazio tra i grafici di «Tutti insieme».
