@@ -1,4 +1,4 @@
-IL BATTITO DELLE STELLE 1.14 – astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.15 – astrosismologia con Kepler e TESS
 © 2026 Edoardo Battistel
 
 CHE COSA FA
@@ -22,6 +22,13 @@ COME SI USA
  - Scrivi una stella per riga nella casella in alto (o scegli dal menu «Esempi») e premi «Analizza».
    Esempi: KIC 757137 (gigante rossa), KIC 11026764 «Gemma» (subgigante), 16 Cyg A (gemella del Sole).
    Si può scrivere anche una cartella con file FITS di curve di luce già scaricati.
+ - «Trova stelle…»: sceglie stelle adatte da analizzare.
+     Da dove: le circa 16 000 giganti rosse di Kepler di Yu et al. 2018 (oscillazioni già misurate),
+     le giganti di APOKASC-3 (con l'età) oppure un elenco di stelle famose (stelle tipo Sole, stelle con
+     pianeti, stelle di TESS). Filtri facoltativi: fase (ramo delle giganti o red clump), νmax da…a…,
+     magnitudine (più brillanti di…), età da…a…, quante e in che ordine. Si selezionano le stelle
+     nell'elenco (Ctrl o Maiuscolo per più di una, doppio clic per una sola) e si aggiungono alla casella.
+     Il catalogo si scarica la prima volta (qualche MB) e resta in ~/.battito_stelle/cache/cataloghi.
  - Missione: «Automatica» usa Kepler se la stella c'è, altrimenti TESS.
  - Cadenza: «Automatica» usa i dati a 30 min per le giganti e quelli a 1 min (se ci sono) per le stelle
    con log g ≥ 3,5 (stelle tipo Sole e subgiganti). Le stelle tipo Sole hanno νmax di migliaia di µHz:
@@ -157,3 +164,7 @@ NOVITÀ DELLA 1.14 (19/11/2026)
  - Curva di luce ingrandita: il grafico si ridisegna con tutti i punti del tratto visibile (prima se ne
    mostrava uno ogni tanto e ingrandendo restavano pochi puntini sparsi); con pochi punti visibili i
    puntini diventano più grandi e sono uniti da una linea sottile, così si vede l'oscillazione.
+
+NOVITÀ DELLA 1.15 (19/11/2026)
+ - Pulsante «Trova stelle…» (richiesta di Edoardo: «come trovo altre stelle?»): giganti di Kepler da
+   Yu+2018 o APOKASC-3 con filtri, oppure un elenco di stelle famose.

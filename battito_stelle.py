@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.14 - astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.15 - astrosismologia con Kepler e TESS
 ==============================================================
 © 2026 Edoardo Battistel
 
@@ -166,6 +166,7 @@ def crea_app(tk, ttk, tkfont):
             self.attuale = None
             self.suonando = None
             self.suonando_chiave = None
+            self.finestra_trova = None
             self.cartella = Path(self.cfg.get("cartella") or M.cartella_risultati_predefinita())
             self._icona()
             self.stile = ttk.Style(self)
@@ -266,7 +267,8 @@ def crea_app(tk, ttk, tkfont):
             self.menu_esempi = menu
             self.b_analizza = ttk.Button(comandi, text="Analizza", command=self.avvia, style="Attivo.TButton")
             self.b_ferma = ttk.Button(comandi, text="Ferma", command=self.interrompi, state="disabled")
-            for w_ in (self.b_analizza, self.b_ferma, esempi):
+            self.b_trova = ttk.Button(comandi, text="Trova stelle…", command=self.trova_stelle)
+            for w_ in (self.b_analizza, self.b_ferma, self.b_trova, esempi):
                 comandi.aggiungi(w_)
 
             opz = ttk.LabelFrame(pag1, text="Opzioni", padding=6)
@@ -375,6 +377,12 @@ def crea_app(tk, ttk, tkfont):
         def _combo_cambiata(self, _e=None):
             self.applica_scala()
 
+        def trova_stelle(self):
+            if self.finestra_trova is not None and self.finestra_trova.winfo_exists():
+                self.finestra_trova.lift()
+                return
+            self.finestra_trova = FinestraTrova(self)
+
         def _aggiungi_esempio(self, valore):
             attuale = self.testo_stelle.get("1.0", "end").strip()
             righe = [r for r in attuale.splitlines() if r.strip()]
@@ -416,6 +424,8 @@ def crea_app(tk, ttk, tkfont):
                 self.stile.configure(f"{orient}.TScrollbar", arrowsize=max(14, int(riga * 1.1)), width=max(14, int(riga * 1.1)))
             self.stile.configure("TProgressbar", thickness=max(10, int(riga * 0.8)))
             self.stile.configure("TNotebook.Tab", padding=(p(12), p(5)))
+            self.stile.configure("Treeview", rowheight=int(riga * 1.35), font="TkDefaultFont")
+            self.stile.configure("Treeview.Heading", font="TkDefaultFont", padding=p(3))
             self.option_add("*TCombobox*Listbox.font", "TkTextFont")
             try:
                 self.menu_esempi.configure(font="TkMenuFont")
@@ -686,6 +696,203 @@ def crea_app(tk, ttk, tkfont):
             self._salva()
             self.destroy()
 
+    FONTI = [("Giganti rosse di Kepler (Yu et al. 2018, circa 16 000)", "yu"),
+             ("Giganti di Kepler con l'età (APOKASC-3)", "apokasc3"),
+             ("Stelle famose (tipo Sole, con pianeti, TESS)", "famose")]
+    FASI = [("Tutte", None), ("Ramo delle giganti (RGB)", "RGB"), ("Red clump (bruciano elio)", "RC")]
+    ORDINI = [("A caso", "caso"), ("Prima le più brillanti", "brillanti"), ("νmax crescente", "numax"),
+              ("Prima le più vecchie", "vecchie"), ("Prima le più giovani", "giovani")]
+
+    class FinestraTrova(tk.Toplevel):
+        """Sceglie stelle da analizzare dai cataloghi (Yu+2018, APOKASC-3) o da un elenco di stelle famose."""
+        ELENCO_FONTI = FONTI
+
+        def __init__(self, app):
+            super().__init__(app)
+            self.app = app
+            self.title("Trova stelle")
+            self.transient(app)
+            self.coda = queue.Queue()
+            self.trovate = []
+            self.fonte = tk.StringVar(value=FONTI[0][0])
+            self.fase = tk.StringVar(value=FASI[0][0])
+            self.nm_min = tk.StringVar(value="")
+            self.nm_max = tk.StringVar(value="")
+            self.mag_max = tk.StringVar(value="")
+            self.eta_min = tk.StringVar(value="")
+            self.eta_max = tk.StringVar(value="")
+            self.quante = tk.StringVar(value="10")
+            self.ordine = tk.StringVar(value=ORDINI[0][0])
+            self.stato = tk.StringVar(value="Scegli da dove pescare e i filtri (tutti facoltativi), poi premi «Cerca».")
+            fr = ttk.Frame(self, padding=10)
+            fr.pack(fill="both", expand=True)
+            basso = ttk.Frame(fr)
+            basso.pack(side="bottom", fill="x", pady=(6, 0))
+            EtichettaACapo(basso, textvariable=self.stato).pack(fill="x")
+            azioni = RigaACapo(basso)
+            azioni.pack(fill="x", pady=(4, 0))
+            self.riga_azioni = azioni
+            for testo, cmd in (("Aggiungi le stelle selezionate", self.aggiungi_scelte),
+                               ("Aggiungi tutte", self.aggiungi_tutte), ("Chiudi", self.destroy)):
+                azioni.aggiungi(ttk.Button(azioni, text=testo, command=cmd))
+
+            riga1 = ttk.Frame(fr)
+            riga1.pack(fill="x")
+            ttk.Label(riga1, text="Da dove:").pack(side="left", padx=(0, 4))
+            c = ttk.Combobox(riga1, textvariable=self.fonte, values=[f for f, _ in FONTI], state="readonly", width=24)
+            c.pack(side="left", fill="x", expand=True)
+            c.bind("<<ComboboxSelected>>", lambda e: self._aggiorna_filtri())
+            filtri = RigaACapo(fr, spazio=14)
+            filtri.pack(fill="x", pady=(6, 0))
+            self.riga_filtri = filtri
+            self.blocchi = {}
+
+            def blocco(chiave, etichetta, crea):
+                f = ttk.Frame(filtri)
+                ttk.Label(f, text=etichetta).pack(side="left", padx=(0, 4))
+                for w in crea(f):
+                    w.pack(side="left", padx=(0, 4))
+                filtri.aggiungi(f)
+                self.blocchi[chiave] = f
+
+            blocco("fase", "Fase:", lambda f: [ttk.Combobox(f, textvariable=self.fase, values=[x for x, _ in FASI],
+                                                            state="readonly", width=16)])
+            blocco("numax", "νmax (µHz) da", lambda f: [ttk.Entry(f, textvariable=self.nm_min, width=6),
+                                                        ttk.Label(f, text="a"),
+                                                        ttk.Entry(f, textvariable=self.nm_max, width=6)])
+            blocco("mag", "Più brillanti di magnitudine", lambda f: [ttk.Entry(f, textvariable=self.mag_max, width=5)])
+            blocco("eta", "Età (miliardi di anni) da", lambda f: [ttk.Entry(f, textvariable=self.eta_min, width=5),
+                                                                  ttk.Label(f, text="a"),
+                                                                  ttk.Entry(f, textvariable=self.eta_max, width=5)])
+            blocco("quante", "Quante:", lambda f: [ttk.Combobox(f, textvariable=self.quante,
+                                                                values=["5", "10", "20", "50", "100"], width=5)])
+            blocco("ordine", "Ordine:", lambda f: [ttk.Combobox(f, textvariable=self.ordine,
+                                                                values=[x for x, _ in ORDINI], state="readonly",
+                                                                width=16)])
+            self.b_cerca = ttk.Button(fr, text="Cerca", command=self.cerca, style="Attivo.TButton")
+            self.b_cerca.pack(anchor="w", pady=(6, 4))
+
+            elenco = ttk.Frame(fr)
+            elenco.pack(fill="both", expand=True)
+            colonne = ("stella", "numax", "dnu", "fase", "mag", "massa", "eta", "nota")
+            self.albero = ttk.Treeview(elenco, columns=colonne, show="headings", selectmode="extended", height=6)
+            for col, testo, larg in (("stella", "Stella", 9), ("numax", "νmax (µHz)", 6), ("dnu", "Δν (µHz)", 6),
+                                     ("fase", "Fase", 5), ("mag", "Magnitudine", 6), ("massa", "Massa (M☉)", 6),
+                                     ("eta", "Età (Gyr)", 5), ("nota", "Note", 22)):
+                self.albero.heading(col, text=testo)
+                self.albero.column(col, width=larg * 18, stretch=(col == "nota"), anchor="w")
+            sb = ttk.Scrollbar(elenco, command=self.albero.yview)
+            self.albero.configure(yscrollcommand=sb.set)
+            sb.pack(side="right", fill="y")
+            self.albero.pack(side="left", fill="both", expand=True)
+            self.albero.bind("<Double-1>", lambda e: self.aggiungi_scelte())
+            w, h = app.winfo_width(), app.winfo_height()
+            self.geometry(f"{max(600, int(w * 0.8))}x{max(400, int(h * 0.8))}+{app.winfo_rootx() + int(w * 0.1)}"
+                          f"+{app.winfo_rooty() + int(h * 0.08)}")
+            self._aggiorna_filtri()
+            self.after(100, self._leggi)
+
+        def _aggiorna_filtri(self):
+            fonte = dict(FONTI).get(self.fonte.get())
+            visibili = {"yu": ("fase", "numax", "mag", "quante", "ordine"),
+                        "apokasc3": ("fase", "numax", "eta", "quante", "ordine"),
+                        "famose": ()}[fonte]
+            self.riga_filtri.elementi = [self.blocchi[k] for k in ("fase", "numax", "mag", "eta", "quante", "ordine")
+                                         if k in visibili]
+            for k, f in self.blocchi.items():
+                if k not in visibili:
+                    f.place_forget()
+            self.riga_filtri._ultima = None
+            self.riga_filtri.disponi()
+            if fonte == "famose":
+                self.cerca()
+
+        def _numero(self, var, nome):
+            t = var.get().strip().replace(",", ".")
+            if not t:
+                return None
+            try:
+                return float(t)
+            except ValueError:
+                raise ValueError(f"«{t}» non è un numero ({nome})")
+
+        def cerca(self):
+            fonte = dict(FONTI).get(self.fonte.get())
+            try:
+                filtri = {"fase": dict(FASI).get(self.fase.get()),
+                          "numax_min": self._numero(self.nm_min, "νmax da"),
+                          "numax_max": self._numero(self.nm_max, "νmax a"),
+                          "mag_max": self._numero(self.mag_max, "magnitudine") if fonte == "yu" else None,
+                          "eta_min": self._numero(self.eta_min, "età da") if fonte == "apokasc3" else None,
+                          "eta_max": self._numero(self.eta_max, "età a") if fonte == "apokasc3" else None,
+                          "quante": int(self._numero(self.quante, "quante") or 10),
+                          "ordine": dict(ORDINI).get(self.ordine.get(), "caso")}
+            except ValueError as e:
+                self.stato.set(str(e))
+                return
+            self.b_cerca.configure(state="disabled")
+            self.stato.set("Cerco…")
+
+            def lavoro():
+                try:
+                    stelle, tot = M.trova_stelle(fonte, log=lambda s: self.coda.put(("stato", s)), **filtri)
+                    self.coda.put(("fatto", (stelle, tot, fonte)))
+                except Exception as e:
+                    self.coda.put(("errore", f"{type(e).__name__}: {e}"))
+            threading.Thread(target=lavoro, daemon=True).start()
+
+        def _leggi(self):
+            if not self.winfo_exists():
+                return
+            try:
+                while True:
+                    tipo, dato = self.coda.get_nowait()
+                    if tipo == "stato":
+                        self.stato.set(dato)
+                    elif tipo == "errore":
+                        self.b_cerca.configure(state="normal")
+                        self.stato.set("Non riesco a leggere il catalogo: " + dato)
+                    elif tipo == "fatto":
+                        self.b_cerca.configure(state="normal")
+                        self._mostra(*dato)
+            except queue.Empty:
+                pass
+            self.after(150, self._leggi)
+
+        def _mostra(self, stelle, tot, fonte):
+            self.trovate = stelle
+            self.albero.delete(*self.albero.get_children())
+
+            def f(v, c=2):
+                return "" if v is None else f"{v:.{c}f}"
+            nomi_fase = {"RGB": "RGB", "RC": "clump"}
+            for i, s_ in enumerate(stelle):
+                self.albero.insert("", "end", iid=str(i), values=(
+                    s_["nome"], f(s_.get("numax")), f(s_.get("dnu"), 3), nomi_fase.get(s_.get("fase"), ""),
+                    f(s_.get("mag"), 1), f(s_.get("massa")), f(s_.get("eta")), s_.get("nota", "")))
+            if fonte == "famose":
+                self.stato.set("Stelle famose: selezionane una o più (anche tenendo premuto Ctrl) e premi "
+                               "«Aggiungi le stelle selezionate», oppure fai doppio clic su una stella.")
+            else:
+                self.stato.set(f"{tot} stelle del catalogo rispettano i filtri; qui ne vedi {len(stelle)}. "
+                               f"Selezionale (Ctrl o Maiuscolo per più di una) e premi «Aggiungi», oppure "
+                               f"doppio clic su una stella.")
+
+        def _aggiungi(self, indici):
+            n = 0
+            for i in indici:
+                self.app._aggiungi_esempio(self.trovate[int(i)]["testo"])
+                n += 1
+            if n:
+                self.stato.set(f"Aggiunte {n} stelle alla casella della finestra principale: premi «Analizza».")
+                self.app.schede.select(self.app.pag_stelle)
+
+        def aggiungi_scelte(self):
+            self._aggiungi(self.albero.selection())
+
+        def aggiungi_tutte(self):
+            self._aggiungi(self.albero.get_children())
+
     def messaggio(padre, titolo, testo, larga=False):
         """Finestra di messaggio ridimensionabile con il testo che va a capo."""
         w = tk.Toplevel(padre)
@@ -812,6 +1019,11 @@ def diagnostica():
         return ", ".join(f"{k}: νmax {v.get('numax')} Δν {v.get('dnu')}" for k, v in c.items())
     prova("VizieR Harvard: APOKASC-3/APOKASC-2/Yu+2018", cataloghi)
 
+    def catalogo():
+        righe = M.scarica_catalogo("yu", log=scrivi)
+        return f"{len(righe)} giganti rosse"
+    prova("VizieR Harvard: catalogo intero Yu+2018 (per «Trova stelle»)", catalogo)
+
     def gaia():
         g = M.gaia_dr3(info, log=scrivi)
         if not g:
@@ -929,6 +1141,17 @@ def autotest(con_finestra=True):
         r = tab[0][2][0] if tab and tab[0][2] else {}
         controlla("lettura delle tabelle VizieR", tab[0][0] == "J/ApJS/236/42/giants" and r.get("numax") == "29.99", str(r))
     prova("vizier", t_vizier)
+
+    def t_trova():
+        righe = [{"KIC": str(1000 + i), "numax": str(5 + i), "Delnu": "1", "Phase": str(i % 3),
+                  "Kpmag": str(9 + i % 5), "NoCorM": "1.2", "Teff": "4800"} for i in range(200)]
+        st = [M._stella_da_riga("yu", r) for r in righe]
+        a, _ = M.filtra_stelle(st, fase="RC", numax_min=20, numax_max=80, mag_max=11, ordine="brillanti", quante=5)
+        ok = len(a) == 5 and all(s_["fase"] == "RC" and 20 <= s_["numax"] <= 80 and s_["mag"] <= 11 for s_ in a)
+        controlla("Trova stelle: filtri (fase, νmax, magnitudine)", ok, str([s_["testo"] for s_ in a]))
+        f, n = M.trova_stelle("famose")
+        controlla("Trova stelle: elenco delle stelle famose", n >= 10 and all(s_["testo"] for s_ in f))
+    prova("trova", t_trova)
 
     def crea_mist_finta():
         import io as _io
@@ -1096,6 +1319,23 @@ def autotest(con_finestra=True):
             for k in ("zoom", "zoom", "pan", "pan", "home"):
                 app._strumento(k)
                 app.update()
+            app.trova_stelle()
+            ft = app.finestra_trova
+            ft.fonte.set(ft.ELENCO_FONTI[2][0])
+            ft._aggiorna_filtri()
+            for _ in range(30):
+                app.update()
+                time.sleep(0.05)
+                if ft.albero.get_children():
+                    break
+            prima = app.testo_stelle.get("1.0", "end")
+            ft.albero.selection_set(ft.albero.get_children()[:2])
+            ft.aggiungi_scelte()
+            app.update()
+            dopo = app.testo_stelle.get("1.0", "end")
+            controlla("finestra «Trova stelle»: elenco e aggiunta alla casella",
+                      len(ft.albero.get_children()) >= 10 and len(dopo) > len(prima), ft.stato.get()[:60])
+            ft.destroy()
             w = messaggio(app, "Prova", "Messaggio di prova con un testo abbastanza lungo da andare a capo. " * 4)
             app.update()
             w.destroy()

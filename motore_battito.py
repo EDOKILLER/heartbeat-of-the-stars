@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.14 - MOTORE (astrosismologia)
+IL BATTITO DELLE STELLE 1.15 - MOTORE (astrosismologia)
 =====================================================
 © 2026 Edoardo Battistel
 
@@ -31,9 +31,9 @@ import numpy as np
 
 warnings.filterwarnings("ignore", message="Covariance of the parameters could not be estimated")
 
-VERSIONE = "1.14"
+VERSIONE = "1.15"
 FIRMA = "© 2026 Edoardo Battistel"
-UA = "BattitoStelle/1.14 (astrosismologia)"
+UA = "BattitoStelle/1.15 (astrosismologia)"
 
 NUMAX_SOLE = 3090.0      # µHz
 DNU_SOLE = 135.1         # µHz
@@ -215,6 +215,126 @@ def stato_dai_cataloghi(cataloghi):
     if p is not None and int(p) in (1, 2):
         return "RGB" if int(p) == 1 else "RC"
     return None
+
+
+# =============================================================================
+# TROVA STELLE (cataloghi interi tenuti sul disco)
+# =============================================================================
+STELLE_FAMOSE = [
+    # (nome mostrato, testo per l'analisi, descrizione)
+    ("16 Cyg A", "KIC 12069424", "quasi gemella del Sole (Kepler, 1 min)"),
+    ("16 Cyg B", "KIC 12069449", "la compagna di 16 Cyg A, un po' più piccola"),
+    ("Gemma", "KIC 11026764", "subgigante con modi misti"),
+    ("Perky", "KIC 6106415", "stella tipo Sole"),
+    ("Doris", "KIC 8006161", "stella tipo Sole ricca di metalli"),
+    ("Kepler-444", "KIC 6278762", "stella antica (circa 11 miliardi di anni) con cinque piccoli pianeti"),
+    ("Kepler-56", "KIC 6448890", "gigante rossa con pianeti su orbite inclinate"),
+    ("Kepler-91", "KIC 8219268", "gigante rossa con un pianeta molto vicino"),
+    ("KIC 4448777", "KIC 4448777", "giovane gigante rossa: misurata la rotazione del nucleo"),
+    ("KIC 8410637", "KIC 8410637", "gigante rossa in un sistema doppio a eclisse"),
+    ("KIC 757137", "KIC 757137", "gigante rossa da manuale (prova del programma)"),
+    ("ν Indi", "nu Indi", "TESS: stella antica dell'alone della Galassia"),
+    ("TOI-197", "HD 221416", "TESS: subgigante con un pianeta simile a Saturno"),
+    ("β Hyi", "beta Hyi", "TESS: subgigante vicina, come sarà il Sole tra qualche miliardo di anni"),
+]
+
+CATALOGHI_INTERI = {
+    "yu": ("J/ApJS/236/42", ("numax", "Phase"), "Yu+2018 (circa 16 000 giganti rosse di Kepler)"),
+    "apokasc3": ("J/ApJS/276/69", ("Numax", "EvolSt"), "APOKASC-3 (giganti di Kepler con età)"),
+}
+
+
+def scarica_catalogo(chiave, log=print, ferma=None, giorni_validi=90):
+    """Catalogo intero da VizieR Harvard, tenuto in ~/.battito_stelle/cache/cataloghi (rinnovato ogni
+    90 giorni). Restituisce le righe (dict) della tabella che ha le colonne attese."""
+    sorgente, colonne_attese, nome = CATALOGHI_INTERI[chiave]
+    d = CACHE / "cataloghi"
+    d.mkdir(parents=True, exist_ok=True)
+    f = d / f"{chiave}.tsv"
+    testo = None
+    if f.exists() and (time.time() - f.stat().st_mtime) < giorni_validi * 86400 and f.stat().st_size > 10000:
+        testo = f.read_text(encoding="utf-8", errors="replace")
+    else:
+        log(f"Scarico il catalogo {nome} (solo la prima volta, qualche MB)…")
+        par = {"-source": sorgente, "-out": "**", "-out.max": "unlimited"}
+        testo = richiesta(VIZIER + "?" + urllib.parse.urlencode(par), tempo=300, ferma=ferma).decode("utf-8", "replace")
+        if "#Name:" not in testo:
+            raise RuntimeError("risposta inattesa da VizieR")
+        f.write_text(testo, encoding="utf-8")
+    for nome_t, colonne, righe in leggi_tsv_vizier(testo):
+        if all(c in colonne for c in colonne_attese) and "KIC" in colonne and righe:
+            return righe
+    raise RuntimeError(f"nel catalogo {nome} non trovo la tabella con {', '.join(colonne_attese)}")
+
+
+def _stella_da_riga(chiave, r):
+    kic = numero(r.get("KIC"))
+    if not kic:
+        return None
+    if chiave == "yu":
+        p = numero(r.get("Phase"))
+        fase = {1: "RGB", 2: "RC"}.get(int(p)) if p is not None else None
+        return {"testo": f"KIC {int(kic)}", "nome": f"KIC {int(kic)}", "numax": numero(r.get("numax")),
+                "dnu": numero(r.get("Delnu")), "fase": fase, "mag": numero(r.get("Kpmag")),
+                "massa": numero(r.get("NoCorM")), "eta": None, "teff": numero(r.get("Teff")), "nota": "Yu+2018"}
+    stato = str(r.get("EvolSt") or "").strip().upper()
+    fase = "RGB" if stato.startswith("RGB") else "RC" if stato.startswith("RC") else None
+    eta = numero(r.get("AgeRC")) if fase == "RC" else numero(r.get("AgeRGB"))
+    if eta is None:
+        eta = numero(r.get("AgeRGB")) or numero(r.get("AgeRC"))
+    return {"testo": f"KIC {int(kic)}", "nome": f"KIC {int(kic)}", "numax": numero(r.get("Numax")),
+            "dnu": numero(r.get("DNu")), "fase": fase, "mag": None, "massa": numero(r.get("Mass")),
+            "eta": eta, "teff": numero(r.get("Teff")), "nota": "APOKASC-3"}
+
+
+def filtra_stelle(stelle, fase=None, numax_min=None, numax_max=None, mag_max=None, eta_min=None, eta_max=None,
+                  ordine="caso", quante=10, seme=None):
+    """Filtri semplici e ordine: caso | brillanti | numax | vecchie | giovani."""
+    out = []
+    for s_ in stelle:
+        if s_ is None or s_.get("numax") is None:
+            continue
+        if fase and s_.get("fase") != fase:
+            continue
+        if numax_min is not None and s_["numax"] < numax_min:
+            continue
+        if numax_max is not None and s_["numax"] > numax_max:
+            continue
+        if mag_max is not None and (s_.get("mag") is None or s_["mag"] > mag_max):
+            continue
+        if eta_min is not None and (s_.get("eta") is None or s_["eta"] < eta_min):
+            continue
+        if eta_max is not None and (s_.get("eta") is None or s_["eta"] > eta_max):
+            continue
+        out.append(s_)
+    rng = np.random.default_rng(seme)
+    if ordine == "brillanti":
+        out.sort(key=lambda s_: (s_.get("mag") is None, s_.get("mag") or 99))
+    elif ordine == "numax":
+        out.sort(key=lambda s_: s_["numax"])
+    elif ordine == "vecchie":
+        out.sort(key=lambda s_: -(s_.get("eta") or -1))
+    elif ordine == "giovani":
+        out.sort(key=lambda s_: (s_.get("eta") is None, s_.get("eta") or 99))
+    else:
+        if len(out) > quante:
+            out = [out[i] for i in rng.choice(len(out), quante, replace=False)]
+    return out[:quante], len([1 for _ in out]) if ordine != "caso" else None
+
+
+def trova_stelle(fonte, log=print, ferma=None, **filtri):
+    """fonte: famose | yu | apokasc3. Restituisce (stelle, quante soddisfano i filtri)."""
+    if fonte == "famose":
+        return [{"testo": t, "nome": n, "nota": d, "numax": None, "dnu": None, "fase": None, "mag": None,
+                 "massa": None, "eta": None} for n, t, d in STELLE_FAMOSE], len(STELLE_FAMOSE)
+    righe = scarica_catalogo(fonte, log, ferma)
+    stelle = [_stella_da_riga(fonte, r) for r in righe]
+    tutte = [s_ for s_ in stelle if s_]
+    scelte, _ = filtra_stelle(tutte, **filtri)
+    # quante stelle in tutto soddisfano i filtri (senza il limite «quante»)
+    tot, _ = filtra_stelle(tutte, **{**filtri, "quante": 10 ** 9, "ordine": "numax"})
+    log(f"{len(tutte)} stelle nel catalogo, {len(tot)} rispettano i filtri, ne mostro {len(scelte)}")
+    return scelte, len(tot)
 
 
 # =============================================================================
