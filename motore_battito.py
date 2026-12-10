@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.13 - MOTORE (astrosismologia)
+IL BATTITO DELLE STELLE 1.14 - MOTORE (astrosismologia)
 =====================================================
 © 2026 Edoardo Battistel
 
@@ -31,9 +31,9 @@ import numpy as np
 
 warnings.filterwarnings("ignore", message="Covariance of the parameters could not be estimated")
 
-VERSIONE = "1.13"
+VERSIONE = "1.14"
 FIRMA = "© 2026 Edoardo Battistel"
-UA = "BattitoStelle/1.13 (astrosismologia)"
+UA = "BattitoStelle/1.14 (astrosismologia)"
 
 NUMAX_SOLE = 3090.0      # µHz
 DNU_SOLE = 135.1         # µHz
@@ -1425,9 +1425,7 @@ def disegna_pannelli(fig, ris, compatto=False, solo=None):
         a_acf = fig.add_subplot(gs[0, 2])
     t, x = ris["t"], ris["x"]
     passo = max(1, t.size // 40000)
-    # puntini azzurri ben visibili anche sugli schermi ad alta densità (più grandi nel grafico da solo)
-    dim = (3.2 if solo == "lc" else 2.2) * (1.0 if t.size // passo < 20000 else 0.8)
-    a_lc.plot(t[::passo], x[::passo], ".", ms=dim, alpha=0.75, mew=0, color="#2f8fe8", rasterized=True)
+    curva_di_luce_interattiva(a_lc, t, x, grande=(solo == "lc"))
     a_lc.set_xlabel("Time (days)")
     a_lc.set_ylabel("Flux (ppm)")
     lim = np.percentile(np.abs(x), 99.5)
@@ -1517,6 +1515,40 @@ def disegna_pannelli(fig, ris, compatto=False, solo=None):
             a.set_xticks([])
             a.set_yticks([])
     return fig
+
+
+def curva_di_luce_interattiva(ax, t, x, grande=False, massimo=40000):
+    """Puntini azzurri della curva di luce. Nel tratto visibile si disegnano tutti i punti (al massimo
+    «massimo», altrimenti uno ogni n); quando si ingrandisce o si sposta la vista il grafico si ridisegna:
+    con pochi punti visibili diventano più grandi e sono uniti da una linea sottile (si vede l'oscillazione)."""
+    punti, = ax.plot([], [], ".", mew=0, alpha=0.8, color="#2f8fe8", rasterized=True)
+    linea, = ax.plot([], [], "-", lw=0.6, color="#2f8fe8", alpha=0.6)
+
+    def aggiorna(asse=None):
+        lo, hi = ax.get_xlim()
+        i1, i2 = np.searchsorted(t, [lo, hi])
+        i1, i2 = max(0, i1 - 1), min(t.size, i2 + 1)
+        n = max(i2 - i1, 1)
+        passo = max(1, n // massimo)
+        ts, xs = t[i1:i2:passo], x[i1:i2:passo]
+        visibili = ts.size
+        if visibili > 20000:
+            dim = 3.2 if grande else 2.2
+        elif visibili > 3000:
+            dim = 4.0 if grande else 2.8
+        else:
+            dim = 5.5 if grande else 3.5
+        punti.set_data(ts, xs)
+        punti.set_markersize(dim)
+        if visibili <= 3000:
+            linea.set_data(ts, xs)
+        else:
+            linea.set_data([], [])
+
+    ax.set_xlim(t[0] - 0.01 * (t[-1] - t[0]), t[-1] + 0.01 * (t[-1] - t[0]))
+    aggiorna()
+    ax.callbacks.connect("xlim_changed", aggiorna)
+    return punti
 
 
 def disegna_tratto(ax, t, x, numax, lim):

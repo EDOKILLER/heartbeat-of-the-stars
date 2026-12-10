@@ -1,4 +1,4 @@
-IL BATTITO DELLE STELLE 1.13 – astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.14 – astrosismologia con Kepler e TESS
 © 2026 Edoardo Battistel
 
 CHE COSA FA
@@ -152,3 +152,8 @@ NOVITÀ DELLA 1.12 (19/11/2026)
 NOVITÀ DELLA 1.13 (19/11/2026)
  - Curva di luce di nuovo in un solo grafico (scelta di Edoardo: senza il tratto ingrandito della 1.12),
    con i puntini azzurri più grandi e più pieni.
+
+NOVITÀ DELLA 1.14 (19/11/2026)
+ - Curva di luce ingrandita: il grafico si ridisegna con tutti i punti del tratto visibile (prima se ne
+   mostrava uno ogni tanto e ingrandendo restavano pochi puntini sparsi); con pochi punti visibili i
+   puntini diventano più grandi e sono uniti da una linea sottile, così si vede l'oscillazione.
