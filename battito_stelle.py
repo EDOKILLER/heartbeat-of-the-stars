@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.15 - astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.16 - astrosismologia con Kepler e TESS
 ==============================================================
 © 2026 Edoardo Battistel
 
@@ -51,6 +51,12 @@ MISSIONI = {"Automatica": "auto", "Solo Kepler": "kepler", "Solo TESS": "tess"}
 CADENZE = {"Automatica": "auto", "Lunga (30 min, giganti)": "lunga",
            "Corta (1-2 min, tipo Sole)": "corta", "TESS 20 s": "veloce"}
 SCALE = [f"{p} %" for p in range(100, 210, 10)]
+
+
+def largo(valori, minimo=4):
+    """Larghezza (in caratteri) di una tendina: quanto la voce più lunga, perché anche l'elenco a discesa
+    di Tk è largo quanto la tendina e altrimenti taglia le frasi."""
+    return max([minimo] + [len(str(v)) + 2 for v in valori])
 GRAFICI = [("lc", "Curva di luce"), ("ps", "Spettro"), ("zm", "Modi attorno a νmax"),
            ("ec", "Diagramma échelle"), ("acf", "Autocorrelazione"), ("tutti", "Tutti insieme")]
 
@@ -291,15 +297,15 @@ def crea_app(tk, ttk, tkfont):
                 return w
 
             opzione("Missione:", lambda f: ttk.Combobox(f, textvariable=self.missione, values=list(MISSIONI),
-                                                        state="readonly", width=12))
+                                                        state="readonly", width=largo(MISSIONI)))
             opzione("Cadenza:", lambda f: ttk.Combobox(f, textvariable=self.cadenza, values=list(CADENZE),
-                                                       state="readonly", width=20))
+                                                       state="readonly", width=largo(CADENZE)))
             opzione("Teff a mano (K):", lambda f: ttk.Entry(f, textvariable=self.teff, width=7))
             opzione("[Fe/H] a mano:", lambda f: ttk.Entry(f, textvariable=self.feh, width=6))
             opzione(None, lambda f: ttk.Checkbutton(f, text="Età con MIST", variable=self.con_eta))
             opzione(None, lambda f: ttk.Checkbutton(f, text="Suono della stella", variable=self.con_suono))
             opzione("Dimensione testo:", lambda f: ttk.Combobox(f, textvariable=self.scala, values=SCALE,
-                                                                state="readonly", width=6))
+                                                                state="readonly", width=largo(SCALE)))
 
             ttk.Label(pag1, text="Avanzamento e risultati").pack(anchor="w", pady=(6, 0))
             fr = ttk.Frame(pag1)
@@ -739,7 +745,7 @@ def crea_app(tk, ttk, tkfont):
             riga1 = ttk.Frame(fr)
             riga1.pack(fill="x")
             ttk.Label(riga1, text="Da dove:").pack(side="left", padx=(0, 4))
-            c = ttk.Combobox(riga1, textvariable=self.fonte, values=[f for f, _ in FONTI], state="readonly", width=24)
+            c = ttk.Combobox(riga1, textvariable=self.fonte, values=[f for f, _ in FONTI], state="readonly", width=largo(f for f, _ in FONTI))
             c.pack(side="left", fill="x", expand=True)
             c.bind("<<ComboboxSelected>>", lambda e: self._aggiorna_filtri())
             filtri = RigaACapo(fr, spazio=14)
@@ -756,7 +762,7 @@ def crea_app(tk, ttk, tkfont):
                 self.blocchi[chiave] = f
 
             blocco("fase", "Fase:", lambda f: [ttk.Combobox(f, textvariable=self.fase, values=[x for x, _ in FASI],
-                                                            state="readonly", width=16)])
+                                                            state="readonly", width=largo(x for x, _ in FASI))])
             blocco("numax", "νmax (µHz) da", lambda f: [ttk.Entry(f, textvariable=self.nm_min, width=6),
                                                         ttk.Label(f, text="a"),
                                                         ttk.Entry(f, textvariable=self.nm_max, width=6)])
@@ -768,7 +774,7 @@ def crea_app(tk, ttk, tkfont):
                                                                 values=["5", "10", "20", "50", "100"], width=5)])
             blocco("ordine", "Ordine:", lambda f: [ttk.Combobox(f, textvariable=self.ordine,
                                                                 values=[x for x, _ in ORDINI], state="readonly",
-                                                                width=16)])
+                                                                width=largo(x for x, _ in ORDINI))])
             self.b_cerca = ttk.Button(fr, text="Cerca", command=self.cerca, style="Attivo.TButton")
             self.b_cerca.pack(anchor="w", pady=(6, 4))
 
@@ -776,11 +782,12 @@ def crea_app(tk, ttk, tkfont):
             elenco.pack(fill="both", expand=True)
             colonne = ("stella", "numax", "dnu", "fase", "mag", "massa", "eta", "nota")
             self.albero = ttk.Treeview(elenco, columns=colonne, show="headings", selectmode="extended", height=6)
-            for col, testo, larg in (("stella", "Stella", 9), ("numax", "νmax (µHz)", 6), ("dnu", "Δν (µHz)", 6),
-                                     ("fase", "Fase", 5), ("mag", "Magnitudine", 6), ("massa", "Massa (M☉)", 6),
-                                     ("eta", "Età (Gyr)", 5), ("nota", "Note", 22)):
+            self.titoli = (("stella", "Stella"), ("numax", "νmax (µHz)"), ("dnu", "Δν (µHz)"), ("fase", "Fase"),
+                           ("mag", "Magnitudine"), ("massa", "Massa (M☉)"), ("eta", "Età (Gyr)"), ("nota", "Note"))
+            for col, testo in self.titoli:
                 self.albero.heading(col, text=testo)
-                self.albero.column(col, width=larg * 18, stretch=(col == "nota"), anchor="w")
+                self.albero.column(col, stretch=(col == "nota"), anchor="w")
+            self._larghezze_colonne()
             sb = ttk.Scrollbar(elenco, command=self.albero.yview)
             self.albero.configure(yscrollcommand=sb.set)
             sb.pack(side="right", fill="y")
@@ -791,6 +798,28 @@ def crea_app(tk, ttk, tkfont):
                           f"+{app.winfo_rooty() + int(h * 0.08)}")
             self._aggiorna_filtri()
             self.after(100, self._leggi)
+
+        def _larghezze_colonne(self):
+            """Ogni colonna larga quanto il titolo o il valore più lungo, misurati con il carattere vero
+            (che cresce con «Dimensione testo»); le note prendono lo spazio che avanza."""
+            try:
+                car = tkfont.nametofont("TkDefaultFont")
+                misura = car.measure
+                spazio = car.measure("0") * 2
+            except (tk.TclError, AttributeError, TypeError):
+                misura, spazio = (lambda t: 10 * len(t)), 20
+            for i, (col, testo) in enumerate(self.titoli):
+                valori = [testo] + [str(self.albero.item(r, "values")[i]) for r in self.albero.get_children()
+                                    if len(self.albero.item(r, "values") or ()) > i]
+                try:
+                    if col == "nota":
+                        minimo = int(misura(testo)) + spazio
+                        larg = max(minimo, int(misura("0" * 24)) + spazio)
+                    else:
+                        larg = minimo = max(int(misura(v)) for v in valori) + spazio
+                except (TypeError, ValueError):
+                    larg = minimo = 120
+                self.albero.column(col, width=larg, minwidth=minimo)
 
         def _aggiorna_filtri(self):
             fonte = dict(FONTI).get(self.fonte.get())
@@ -870,6 +899,7 @@ def crea_app(tk, ttk, tkfont):
                 self.albero.insert("", "end", iid=str(i), values=(
                     s_["nome"], f(s_.get("numax")), f(s_.get("dnu"), 3), nomi_fase.get(s_.get("fase"), ""),
                     f(s_.get("mag"), 1), f(s_.get("massa")), f(s_.get("eta")), s_.get("nota", "")))
+            self._larghezze_colonne()
             if fonte == "famose":
                 self.stato.set("Stelle famose: selezionane una o più (anche tenendo premuto Ctrl) e premi "
                                "«Aggiungi le stelle selezionate», oppure fai doppio clic su una stella.")
@@ -1335,6 +1365,22 @@ def autotest(con_finestra=True):
             dopo = app.testo_stelle.get("1.0", "end")
             controlla("finestra «Trova stelle»: elenco e aggiunta alla casella",
                       len(ft.albero.get_children()) >= 10 and len(dopo) > len(prima), ft.stato.get()[:60])
+            car = tkfont.nametofont("TkDefaultFont")
+            tagliate = []
+            for i, (col, testo) in enumerate(ft.titoli):
+                larg = int(ft.albero.column(col, "width"))
+                valori = [testo] if col == "nota" else [testo] + [str(ft.albero.item(r, "values")[i])
+                                                                  for r in ft.albero.get_children()]
+                tagliate += [v for v in valori if car.measure(v) > larg]
+            da_vedere = list(ft.winfo_children())
+            while da_vedere:
+                x = da_vedere.pop()
+                da_vedere += list(x.winfo_children())
+                if isinstance(x, ttk.Combobox):
+                    cf = tkfont.Font(font=x.cget("font")) if str(x.cget("font")) else car
+                    spazio = int(x.cget("width")) * cf.measure("0")
+                    tagliate += [v for v in x.cget("values") if cf.measure(str(v)) > spazio]
+            controlla("finestra «Trova stelle»: titoli, valori e tendine non tagliati", not tagliate, str(tagliate[:6]))
             ft.destroy()
             w = messaggio(app, "Prova", "Messaggio di prova con un testo abbastanza lungo da andare a capo. " * 4)
             app.update()

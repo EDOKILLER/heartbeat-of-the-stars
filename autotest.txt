@@ -1,4 +1,4 @@
-Il battito delle stelle 1.15 – autotest – Python 3.14.4
+Il battito delle stelle 1.16 – autotest – Python 3.14.4
 [ok] nome «KIC 757137» {'tipo': 'kic', 'valore': 757137}
 [ok] nome «kplr000757137» {'tipo': 'kic', 'valore': 757137}
 [ok] nome «TIC 261136679» {'tipo': 'tic', 'valore': 261136679}
@@ -20,7 +20,7 @@ Il battito delle stelle 1.15 – autotest – Python 3.14.4
 [ok] analisi completa (curve FITS simulate) → νmax 29.47, Δν 3.4028
 [ok] massa e raggio (Teff dall'intestazione FITS) 
 [ok] età MIST 
-[ok] scheda PDF e PNG (139658 e 527332 byte)
+[ok] scheda PDF e PNG (139658 e 527852 byte)
 [ok] suono WAV (6.2 s)
 [ok] accordo dei modi WAV {'n_modi': 14, 'nota_hz': 596.797689055692, 'durata_s': 14.0, 'da_hz': 514.2105735503251, 'a_hz': 858.5912330944936}
 [ok] CSV 
@@ -31,6 +31,7 @@ Il battito delle stelle 1.15 – autotest – Python 3.14.4
 [ok] tutti i grafici disegnati, uno alla volta (area del grafico alta 388 pixel su 1296)
 [ok] pulsanti e opzioni dentro la finestra anche se è stretta (vanno a capo) []
 [ok] finestra «Trova stelle»: elenco e aggiunta alla casella Aggiunte 2 stelle alla casella della finestra principale: pr
+[ok] finestra «Trova stelle»: titoli, valori e tendine non tagliati []
 [ok] finestra chiusa senza errori 
 
-32/32 prove superate.  TUTTO OK
+33/33 prove superate.  TUTTO OK

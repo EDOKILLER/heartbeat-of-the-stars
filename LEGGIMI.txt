@@ -1,4 +1,4 @@
-IL BATTITO DELLE STELLE 1.15 – astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.16 – astrosismologia con Kepler e TESS
 © 2026 Edoardo Battistel
 
 CHE COSA FA
@@ -168,3 +168,9 @@ NOVITÀ DELLA 1.14 (19/11/2026)
 NOVITÀ DELLA 1.15 (19/11/2026)
  - Pulsante «Trova stelle…» (richiesta di Edoardo: «come trovo altre stelle?»): giganti di Kepler da
    Yu+2018 o APOKASC-3 con filtri, oppure un elenco di stelle famose.
+
+NOVITÀ DELLA 1.16 (19/11/2026)
+ - Finestra «Trova stelle»: le tendine sono larghe quanto la loro voce più lunga (prima l'elenco a
+   discesa tagliava «Ramo delle giganti (RGB)» e «Red clump (bruciano elio)»), e le colonne dell'elenco
+   sono larghe quanto il titolo o il valore più lungo, misurati con il carattere vero (crescono con
+   «Dimensione testo»). Lo stesso per le tendine Missione, Cadenza e Dimensione testo.
