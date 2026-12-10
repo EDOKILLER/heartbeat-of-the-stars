@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.7 - astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.8 - astrosismologia con Kepler e TESS
 ==============================================================
 © 2026 Edoardo Battistel
 
@@ -47,9 +47,9 @@ ESEMPI = [
     ("16 Cygni A (KIC 12069424) – quasi gemella del Sole", "KIC 12069424"),
     ("KIC 6106415 «Perky» – stella tipo Sole", "KIC 6106415"),
 ]
-MISSIONI = {"Automatica (prima Kepler, poi TESS)": "auto", "Solo Kepler": "kepler", "Solo TESS": "tess"}
-CADENZE = {"Automatica": "auto", "Lunga – 30 min (giganti rosse)": "lunga",
-           "Corta – 1 min Kepler / 2 min TESS (stelle tipo Sole)": "corta", "TESS 20 s": "veloce"}
+MISSIONI = {"Automatica": "auto", "Solo Kepler": "kepler", "Solo TESS": "tess"}
+CADENZE = {"Automatica": "auto", "Lunga (30 min, giganti)": "lunga",
+           "Corta (1-2 min, tipo Sole)": "corta", "TESS 20 s": "veloce"}
 SCALE = [f"{p} %" for p in range(100, 210, 10)]
 
 
@@ -104,12 +104,16 @@ def crea_app(tk, ttk, tkfont):
     import matplotlib
 
     class RigaACapo(ttk.Frame):
-        """Riga di comandi che va a capo quando la larghezza non basta (niente pulsanti fuori dallo schermo)."""
+        """Comandi in fila che vanno a capo quando la larghezza non basta. I comandi sono messi a coordinate
+        calcolate (place): la riga non chiede mai più larghezza di quella che le dà la finestra, quindi
+        non può spingere niente fuori dallo schermo; la sua altezza si adatta al numero di righe."""
         def __init__(self, padre, spazio=6, **kw):
             super().__init__(padre, **kw)
             self.elementi = []
             self.spazio = spazio
             self._ultima = None
+            self._altezza = 10
+            self.configure(height=10)
             self.bind("<Configure>", lambda e: self.disponi(e.width))
 
         def aggiungi(self, w):
@@ -120,22 +124,26 @@ def crea_app(tk, ttk, tkfont):
         def disponi(self, larghezza=None):
             larg = larghezza or self.winfo_width()
             if larg <= 1:
-                larg = 10 ** 6
-            riga, col, x = 0, 0, 0
-            posti = []
+                larg = 600                      # prima che la finestra sia visibile: poi si ridispone
+            posti, x, y, alt_riga = [], 0, 0, 0
             for w in self.elementi:
-                lw = w.winfo_reqwidth() + self.spazio
+                lw, lh = w.winfo_reqwidth(), w.winfo_reqheight()
                 if x > 0 and x + lw > larg:
-                    riga, col, x = riga + 1, 0, 0
-                posti.append((w, riga, col))
-                col += 1
-                x += lw
-            chiave = tuple((r, c) for _, r, c in posti)
+                    y += alt_riga + 4
+                    x, alt_riga = 0, 0
+                posti.append((w, x, y))
+                x += lw + self.spazio
+                alt_riga = max(alt_riga, lh)
+            altezza = y + alt_riga + 4
+            chiave = (larg, tuple((px, py, w.winfo_reqwidth(), w.winfo_reqheight()) for w, px, py in posti))
             if chiave == self._ultima:
                 return
             self._ultima = chiave
-            for w, r, c in posti:
-                w.grid(row=r, column=c, sticky="w", padx=(0, self.spazio), pady=2)
+            for w, px, py in posti:
+                w.place(in_=self, x=px, y=py + 2)
+            if self._altezza != altezza:
+                self._altezza = altezza
+                self.configure(height=altezza)
 
     class EtichettaACapo(ttk.Label):
         """Etichetta il cui testo va a capo seguendo la larghezza."""
@@ -163,8 +171,10 @@ def crea_app(tk, ttk, tkfont):
             except tk.TclError:
                 pass
             self.scala = tk.StringVar(value=self.cfg.get("scala", "150 %"))
-            self.missione = tk.StringVar(value=self.cfg.get("missione", list(MISSIONI)[0]))
-            self.cadenza = tk.StringVar(value=self.cfg.get("cadenza", list(CADENZE)[0]))
+            m = self.cfg.get("missione")
+            c = self.cfg.get("cadenza")
+            self.missione = tk.StringVar(value=m if m in MISSIONI else list(MISSIONI)[0])
+            self.cadenza = tk.StringVar(value=c if c in CADENZE else list(CADENZE)[0])
             self.teff = tk.StringVar(value="")
             self.feh = tk.StringVar(value="")
             self.con_eta = tk.BooleanVar(value=self.cfg.get("eta", True))
@@ -210,7 +220,7 @@ def crea_app(tk, ttk, tkfont):
                                       "file FITS di curve di luce.").pack(fill="x")
             riga = ttk.Frame(alto)
             riga.pack(fill="x", pady=(4, 0))
-            self.testo_stelle = tk.Text(riga, height=3, wrap="word", undo=True)
+            self.testo_stelle = tk.Text(riga, height=3, width=20, wrap="word", undo=True)
             self.testo_stelle.pack(side="left", fill="both", expand=True)
             self.testo_stelle.insert("1.0", self.cfg.get("ultime_stelle", "KIC 757137"))
             col = ttk.Frame(riga)
@@ -230,35 +240,45 @@ def crea_app(tk, ttk, tkfont):
             opz = ttk.LabelFrame(self, text="Opzioni", padding=6)
             opz.pack(fill="x", padx=8)
             self.opz = opz
-            elementi = [
-                (ttk.Label(opz, text="Missione:"), ttk.Combobox(opz, textvariable=self.missione, values=list(MISSIONI),
-                                                                 state="readonly", width=30)),
-                (ttk.Label(opz, text="Cadenza:"), ttk.Combobox(opz, textvariable=self.cadenza, values=list(CADENZE),
-                                                                state="readonly", width=42)),
-                (ttk.Label(opz, text="Teff a mano (K):"), ttk.Entry(opz, textvariable=self.teff, width=7)),
-                (ttk.Label(opz, text="[Fe/H] a mano:"), ttk.Entry(opz, textvariable=self.feh, width=6)),
-                (ttk.Checkbutton(opz, text="Età con le tracce MIST (110 MB la prima volta)", variable=self.con_eta), None),
-                (ttk.Checkbutton(opz, text="Suono della stella", variable=self.con_suono), None),
-                (ttk.Label(opz, text="Dimensione testo:"), ttk.Combobox(opz, textvariable=self.scala, values=SCALE,
-                                                                        state="readonly", width=6)),
-            ]
-            self.elementi_opz = elementi
-            for a, b in elementi:
-                for w in (a, b):
-                    if w is not None and isinstance(w, ttk.Combobox):
-                        w.bind("<<ComboboxSelected>>", self._combo_cambiata)
-            opz.bind("<Configure>", lambda e: self._disponi_opzioni())
+            # ogni opzione (etichetta + comando) sta in un suo riquadro; i riquadri vanno a capo
+            riga_opz = RigaACapo(opz, spazio=14)
+            riga_opz.pack(fill="x")
+            self.riga_opz = riga_opz
+
+            def opzione(etichetta, crea):
+                f = ttk.Frame(riga_opz)
+                if etichetta:
+                    ttk.Label(f, text=etichetta).pack(side="left", padx=(0, 4))
+                w = crea(f)
+                w.pack(side="left")
+                if isinstance(w, ttk.Combobox):
+                    w.bind("<<ComboboxSelected>>", self._combo_cambiata)
+                riga_opz.aggiungi(f)
+                return w
+
+            opzione("Missione:", lambda f: ttk.Combobox(f, textvariable=self.missione, values=list(MISSIONI),
+                                                        state="readonly", width=12))
+            opzione("Cadenza:", lambda f: ttk.Combobox(f, textvariable=self.cadenza, values=list(CADENZE),
+                                                       state="readonly", width=20))
+            opzione("Teff a mano (K):", lambda f: ttk.Entry(f, textvariable=self.teff, width=7))
+            opzione("[Fe/H] a mano:", lambda f: ttk.Entry(f, textvariable=self.feh, width=6))
+            opzione(None, lambda f: ttk.Checkbutton(f, text="Età con MIST",
+                                                    variable=self.con_eta))
+            opzione(None, lambda f: ttk.Checkbutton(f, text="Suono della stella", variable=self.con_suono))
+            opzione("Dimensione testo:", lambda f: ttk.Combobox(f, textvariable=self.scala, values=SCALE,
+                                                                state="readonly", width=6))
 
             self.pannelli = ttk.PanedWindow(self, orient="horizontal")
-            self.pannelli.pack(fill="both", expand=True, padx=8, pady=6)
             sx = ttk.Frame(self.pannelli)
             dx = ttk.Frame(self.pannelli)
             self.pannelli.add(sx, weight=2)
             self.pannelli.add(dx, weight=3)
+            self._larg_pannelli = None
+            self.pannelli.bind("<Configure>", self._divisore)
             ttk.Label(sx, text="Avanzamento e risultati").pack(anchor="w")
             fr = ttk.Frame(sx)
             fr.pack(fill="both", expand=True)
-            self.registro = tk.Text(fr, wrap="word", state="disabled")
+            self.registro = tk.Text(fr, wrap="word", state="disabled", width=20, height=8)
             sb = ttk.Scrollbar(fr, command=self.registro.yview)
             self.registro.configure(yscrollcommand=sb.set)
             sb.pack(side="right", fill="y")
@@ -286,11 +306,15 @@ def crea_app(tk, ttk, tkfont):
             self.riga_strumenti = strumenti
             self.l_strumento = EtichettaACapo(dx, text="")
             self.l_strumento.pack(side="bottom", fill="x")
+            # richiesta piccola: il grafico si allarga solo con lo spazio che c'è (non spinge fuori la finestra)
+            self.tela.get_tk_widget().configure(width=300, height=200)
             self.tela.get_tk_widget().pack(fill="both", expand=True)
             self._figura_vuota()
 
             basso = ttk.Frame(self, padding=(8, 0, 8, 6))
-            basso.pack(fill="x")
+            basso.pack(side="bottom", fill="x")
+            # il pannello centrale si mette per ultimo: se manca spazio si stringe lui, non i pulsanti
+            self.pannelli.pack(fill="both", expand=True, padx=8, pady=6)
             self.barra_av = ttk.Progressbar(basso, mode="determinate")
             self.barra_av.pack(fill="x")
             EtichettaACapo(basso, textvariable=self.stato).pack(fill="x", pady=(2, 4))
@@ -310,21 +334,23 @@ def crea_app(tk, ttk, tkfont):
             self._aggiorna_cartella()
 
         def _disponi_opzioni(self):
-            """Mette le opzioni su più righe se la finestra è stretta (il testo non viene tagliato)."""
-            larg = max(self.opz.winfo_width() - 20, 200)
-            riga, x = 0, 0
-            col = 0
-            for a, b in self.elementi_opz:
-                wa = a.winfo_reqwidth() + (b.winfo_reqwidth() + 6 if b is not None else 0) + 18
-                if x > 0 and x + wa > larg:
-                    riga += 1
-                    x = 0
-                    col = 0
-                a.grid(row=riga, column=col, sticky="w", padx=(0, 4), pady=2)
-                if b is not None:
-                    b.grid(row=riga, column=col + 1, sticky="w", padx=(0, 14), pady=2)
-                col += 2
-                x += wa
+            """Rifà la disposizione delle opzioni (dopo un cambio della dimensione del testo)."""
+            self.riga_opz._ultima = None
+            self.riga_opz.disponi()
+
+        def _divisore(self, e):
+            """Tiene il divisore registro/grafico al 38 % della larghezza (se la finestra cambia misura,
+            il grafico non può finire fuori)."""
+            if e.width < 50 or e.width == self._larg_pannelli:
+                return
+            self._larg_pannelli = e.width
+
+            def sposta(larg=e.width):
+                try:
+                    self.pannelli.sashpos(0, int(larg * 0.38))
+                except tk.TclError:
+                    pass
+            self.after_idle(sposta)          # dopo che Tk ha finito di ridisporre i pannelli
 
         def _strumento(self, k):
             tb = self.barra
@@ -394,6 +420,7 @@ def crea_app(tk, ttk, tkfont):
                 h = max(self.tela.get_tk_widget().winfo_height(), 150)
                 self.figura.set_dpi(dpi)
                 self.figura.set_size_inches(w / dpi, h / dpi, forward=False)
+                self.tela.get_tk_widget().configure(width=300, height=200)
             except (tk.TclError, TypeError, AttributeError):
                 pass
             self.after(50, self._disponi_opzioni)
@@ -536,7 +563,10 @@ def crea_app(tk, ttk, tkfont):
             try:
                 M.disegna_pannelli(self.figura, ris, compatto=True)
                 self.figura.suptitle(ris["nome"], fontweight="bold")
-                self.figura.tight_layout()
+                import warnings
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", UserWarning)     # finestra piccola: niente avvisi
+                    self.figura.tight_layout()
             except Exception as e:
                 self.scrivi(f"(grafico non disegnato: {e})")
             self.tela.draw_idle()
@@ -981,12 +1011,39 @@ def autotest(con_finestra=True):
             controlla("grafico con i pulsanti italiani al posto della barra", len(app.pulsanti_grafico) == 6
                       and not app.barra.winfo_ismapped() and len(app.figura.axes) >= 1,
                       f"({len(app.figura.axes)} grafici)")
-            app.geometry("700x600")
-            app.attributes("-zoomed", False) if not sys.platform.startswith("win") else None
+            try:
+                if sys.platform.startswith("win"):
+                    app.state("normal")
+                else:
+                    app.attributes("-zoomed", False)
+            except tk.TclError:
+                pass
             app.update()
-            fuori = [p.cget("text") for p in list(app.pulsanti_grafico.values()) + app.riga_pulsanti.elementi
-                     if p.winfo_x() + p.winfo_width() > p.master.winfo_width() + 2]
-            controlla("pulsanti dentro la finestra anche se è stretta (vanno a capo)", not fuori, str(fuori))
+            sw, sh = app.winfo_screenwidth(), app.winfo_screenheight()
+            # finestra di prova realistica: circa metà schermo (come affiancata a un'altra finestra)
+            gw, gh = max(760, int(sw * 0.55)), max(600, int(sh * 0.75))
+            app.geometry(f"{gw}x{gh}")
+            for _ in range(4):                      # lascia assestare la disposizione
+                app.update()
+                app._disponi_opzioni()
+                for r in (app.riga_pulsanti, app.riga_strumenti):
+                    r._ultima = None
+                    r.disponi()
+                time.sleep(0.1)
+            app.update()
+            fuori = [f"{p.winfo_children()[0].cget('text') if p.winfo_children() else p.cget('text')}: "
+                     f"x {p.winfo_rootx() - app.winfo_rootx()} + largo {p.winfo_width()} > finestra "
+                     f"{app.winfo_width()}"
+                     for p in list(app.pulsanti_grafico.values()) + app.riga_pulsanti.elementi + app.riga_opz.elementi
+                     if p.winfo_rootx() + p.winfo_width() > app.winfo_rootx() + app.winfo_width() + 2]
+            sotto = [f"{p.winfo_children()[0].cget('text') if p.winfo_children() else p.cget('text')}"
+                     for p in list(app.pulsanti_grafico.values()) + app.riga_pulsanti.elementi + app.riga_opz.elementi
+                     if not p.winfo_ismapped()
+                     or p.winfo_rooty() + p.winfo_height() > app.winfo_rooty() + app.winfo_height() + 2]
+            print(f"   (schermo visto da Tk {sw}×{sh}, finestra di prova {app.winfo_width()}×{app.winfo_height()}, testo 150 %)")
+            if sotto:
+                print(f"   AVVISO: in questa finestra di prova non stanno in altezza: {', '.join(sotto)}")
+            controlla("pulsanti e opzioni dentro la finestra anche se è stretta (vanno a capo)", not fuori, str(fuori))
             for k in ("zoom", "zoom", "pan", "pan", "home"):
                 app._strumento(k)
                 app.update()

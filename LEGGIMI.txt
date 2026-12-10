@@ -1,4 +1,4 @@
-IL BATTITO DELLE STELLE 1.7 – astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.8 – astrosismologia con Kepler e TESS
 © 2026 Edoardo Battistel
 
 CHE COSA FA
@@ -111,3 +111,8 @@ NOVITÀ DELLA 1.7 (19/11/2026)
  - La finestra si apre ingrandita e non può uscire dallo schermo (nella 1.6 a 150 % le opzioni e i
    pulsanti a destra erano tagliati).
  - Le file di pulsanti (sotto il grafico e in basso) vanno a capo quando lo spazio non basta.
+
+NOVITÀ DELLA 1.8 (19/11/2026)
+ - Opzioni: ogni opzione (etichetta + comando) va a capo intera; nella 1.7 «Teff a mano» restava
+   tagliato a destra accanto alla tendina della cadenza. Testi delle tendine più corti; la spunta
+   «Età con MIST» scarica circa 110 MB la prima volta per ogni metallicità.
