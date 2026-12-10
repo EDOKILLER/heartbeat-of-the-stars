@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.12 - MOTORE (astrosismologia)
+IL BATTITO DELLE STELLE 1.13 - MOTORE (astrosismologia)
 =====================================================
 © 2026 Edoardo Battistel
 
@@ -31,9 +31,9 @@ import numpy as np
 
 warnings.filterwarnings("ignore", message="Covariance of the parameters could not be estimated")
 
-VERSIONE = "1.12"
+VERSIONE = "1.13"
 FIRMA = "© 2026 Edoardo Battistel"
-UA = "BattitoStelle/1.12 (astrosismologia)"
+UA = "BattitoStelle/1.13 (astrosismologia)"
 
 NUMAX_SOLE = 3090.0      # µHz
 DNU_SOLE = 135.1         # µHz
@@ -1410,11 +1410,6 @@ def disegna_pannelli(fig, ris, compatto=False, solo=None):
         from matplotlib.figure import Figure as _Figura
         scarto = _Figura()
         assi = {k: (fig.add_subplot(111) if k == solo else scarto.add_subplot(111)) for k in PANNELLI}
-        if solo == "lc":
-            # curva di luce da sola: tutta la curva sopra, un tratto ingrandito sotto (si vede il battito)
-            fig.clear()
-            assi["lc"] = fig.add_subplot(211)
-            a_ingr = fig.add_subplot(212)
         a_lc, a_ps, a_zm, a_ec, a_acf = (assi[k] for k in PANNELLI)
     elif compatto:
         assi = fig.subplots(2, 2)
@@ -1430,8 +1425,9 @@ def disegna_pannelli(fig, ris, compatto=False, solo=None):
         a_acf = fig.add_subplot(gs[0, 2])
     t, x = ris["t"], ris["x"]
     passo = max(1, t.size // 40000)
-    dim = 2.0 if t.size // passo < 20000 else 1.4          # punti visibili anche sugli schermi ad alta densità
-    a_lc.plot(t[::passo], x[::passo], ".", ms=dim, alpha=0.45, mew=0, color="#2b5d9a", rasterized=True)
+    # puntini azzurri ben visibili anche sugli schermi ad alta densità (più grandi nel grafico da solo)
+    dim = (3.2 if solo == "lc" else 2.2) * (1.0 if t.size // passo < 20000 else 0.8)
+    a_lc.plot(t[::passo], x[::passo], ".", ms=dim, alpha=0.75, mew=0, color="#2f8fe8", rasterized=True)
     a_lc.set_xlabel("Time (days)")
     a_lc.set_ylabel("Flux (ppm)")
     lim = np.percentile(np.abs(x), 99.5)

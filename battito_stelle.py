@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.12 - astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.13 - astrosismologia con Kepler e TESS
 ==============================================================
 © 2026 Edoardo Battistel
 
