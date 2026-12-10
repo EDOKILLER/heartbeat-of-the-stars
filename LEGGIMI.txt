@@ -1,4 +1,4 @@
-IL BATTITO DELLE STELLE 1.9 – astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.10 – astrosismologia con Kepler e TESS
 © 2026 Edoardo Battistel
 
 CHE COSA FA
@@ -126,3 +126,8 @@ NOVITÀ DELLA 1.9 (19/11/2026)
  - Scritte del grafico in proporzione alla densità vera dello schermo (prima erano minuscole).
  - Comandi in fila disposti a coordinate calcolate: non possono più uscire dalla finestra; la zona in
    basso resta sempre visibile.
+
+NOVITÀ DELLA 1.10 (19/11/2026)
+ - Le scritte del grafico crescono con la «Dimensione testo» (nella 1.9 a 200 % erano più piccole che
+   a 150 %: matplotlib adatta da solo i dpi alla densità dello schermo e annullava la regolazione).
+ - «Analizza», «Ferma» ed «Esempi» in fila sotto la casella delle stelle: più spazio per il registro.

@@ -1,4 +1,4 @@
-Il battito delle stelle 1.9 – autotest – Python 3.14.4
+Il battito delle stelle 1.10 – autotest – Python 3.14.4
 [ok] nome «KIC 757137» {'tipo': 'kic', 'valore': 757137}
 [ok] nome «kplr000757137» {'tipo': 'kic', 'valore': 757137}
 [ok] nome «TIC 261136679» {'tipo': 'tic', 'valore': 261136679}
@@ -18,7 +18,7 @@ Il battito delle stelle 1.9 – autotest – Python 3.14.4
 [ok] analisi completa (curve FITS simulate) → νmax 29.47, Δν 3.4028
 [ok] massa e raggio (Teff dall'intestazione FITS) 
 [ok] età MIST 
-[ok] scheda PDF e PNG (115485 e 322561 byte)
+[ok] scheda PDF e PNG (115484 e 322459 byte)
 [ok] suono WAV (17.0 s)
 [ok] CSV 
 [ok] finestra aperta (classe Battitostelle)

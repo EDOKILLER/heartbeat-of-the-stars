@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.9 - MOTORE (astrosismologia)
+IL BATTITO DELLE STELLE 1.10 - MOTORE (astrosismologia)
 =====================================================
 © 2026 Edoardo Battistel
 
@@ -31,9 +31,9 @@ import numpy as np
 
 warnings.filterwarnings("ignore", message="Covariance of the parameters could not be estimated")
 
-VERSIONE = "1.9"
+VERSIONE = "1.10"
 FIRMA = "© 2026 Edoardo Battistel"
-UA = "BattitoStelle/1.9 (astrosismologia)"
+UA = "BattitoStelle/1.10 (astrosismologia)"
 
 NUMAX_SOLE = 3090.0      # µHz
 DNU_SOLE = 135.1         # µHz
@@ -1546,6 +1546,13 @@ def testo_risultati_inglese(ris):
 
 
 def scrivi_scheda(ris, cartella):
+    """Scheda PDF/PNG con caratteri sempre uguali (non dipende dalla dimensione del testo della finestra)."""
+    import matplotlib
+    with matplotlib.rc_context({"font.size": 10.0, "lines.linewidth": 1.5}):
+        return _scrivi_scheda(ris, cartella)
+
+
+def _scrivi_scheda(ris, cartella):
     from matplotlib.figure import Figure
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     fig = Figure(figsize=(11.69, 8.27))

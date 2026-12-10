@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-IL BATTITO DELLE STELLE 1.9 - astrosismologia con Kepler e TESS
+IL BATTITO DELLE STELLE 1.10 - astrosismologia con Kepler e TESS
 ==============================================================
 © 2026 Edoardo Battistel
 
@@ -248,24 +248,22 @@ def crea_app(tk, ttk, tkfont):
             EtichettaACapo(pag1, text="Stelle da analizzare, una per riga: nome (es. «16 Cyg A»), «KIC 757137», "
                                       "«TIC 261136679», coordinate in gradi («291.05 36.56») oppure una cartella con "
                                       "file FITS di curve di luce.").pack(fill="x")
-            riga = ttk.Frame(pag1)
-            riga.pack(fill="x", pady=(4, 0))
-            self.testo_stelle = tk.Text(riga, height=2, width=20, wrap="word", undo=True)
-            self.testo_stelle.pack(side="left", fill="both", expand=True)
+            self.testo_stelle = tk.Text(pag1, height=2, width=20, wrap="word", undo=True)
+            self.testo_stelle.pack(fill="x", pady=(4, 0))
             self.testo_stelle.insert("1.0", self.cfg.get("ultime_stelle", "KIC 757137"))
-            col = ttk.Frame(riga)
-            col.pack(side="left", fill="y", padx=(8, 0))
-            esempi = ttk.Menubutton(col, text="Esempi")
+            comandi = RigaACapo(pag1, spazio=6)
+            comandi.pack(fill="x", pady=(4, 0))
+            self.riga_comandi = comandi
+            esempi = ttk.Menubutton(comandi, text="Esempi")
             menu = tk.Menu(esempi, tearoff=False)
             for etichetta, valore in ESEMPI:
                 menu.add_command(label=etichetta, command=lambda v=valore: self._aggiungi_esempio(v))
             esempi["menu"] = menu
             self.menu_esempi = menu
-            esempi.pack(fill="x")
-            self.b_analizza = ttk.Button(col, text="Analizza", command=self.avvia)
-            self.b_analizza.pack(fill="x", pady=4)
-            self.b_ferma = ttk.Button(col, text="Ferma", command=self.interrompi, state="disabled")
-            self.b_ferma.pack(fill="x")
+            self.b_analizza = ttk.Button(comandi, text="Analizza", command=self.avvia, style="Attivo.TButton")
+            self.b_ferma = ttk.Button(comandi, text="Ferma", command=self.interrompi, state="disabled")
+            for w_ in (self.b_analizza, self.b_ferma, esempi):
+                comandi.aggiungi(w_)
 
             opz = ttk.LabelFrame(pag1, text="Opzioni", padding=6)
             opz.pack(fill="x", pady=(6, 0))
@@ -420,24 +418,13 @@ def crea_app(tk, ttk, tkfont):
             except tk.TclError:
                 pass
             # grafico: dpi proporzionale (testi, linee e margini crescono insieme)
-            matplotlib.rcParams["font.size"] = 7.0
-            try:
-                punti_pollice = float(self.winfo_fpixels("1i"))
-            except (tk.TclError, TypeError, ValueError):
-                punti_pollice = 96.0
-            if not punti_pollice or punti_pollice < 50:
-                punti_pollice = 96.0
-            dpi = punti_pollice * 1.1 * s
-            try:
-                w = max(self.tela.get_tk_widget().winfo_width(), 200)
-                h = max(self.tela.get_tk_widget().winfo_height(), 150)
-                self.figura.set_dpi(dpi)
-                self.figura.set_size_inches(w / dpi, h / dpi, forward=False)
-                self.tela.get_tk_widget().configure(width=300, height=200)
-            except (tk.TclError, TypeError, AttributeError):
-                pass
+            # grafico: i dpi li adatta matplotlib alla densità dello schermo (su Tk lo fa da solo e
+            # li reimposta), quindi si fanno crescere i caratteri con la dimensione del testo
+            matplotlib.rcParams["font.size"] = 7.5 * s
+            matplotlib.rcParams["lines.linewidth"] = 1.0 * s ** 0.5
             self.after(50, self._disponi_opzioni)
-            for r in (getattr(self, "riga_strumenti", None), getattr(self, "riga_pulsanti", None)):
+            for r in (getattr(self, "riga_strumenti", None), getattr(self, "riga_pulsanti", None),
+                      getattr(self, "riga_grafici", None), getattr(self, "riga_comandi", None)):
                 if r is not None:
                     r._ultima = None
                     self.after(60, r.disponi)
@@ -1048,7 +1035,7 @@ def autotest(con_finestra=True):
                 for _ in range(4):                      # lascia assestare la disposizione
                     app.update()
                     app._disponi_opzioni()
-                    for r in (app.riga_pulsanti, app.riga_strumenti, app.riga_grafici):
+                    for r in (app.riga_pulsanti, app.riga_strumenti, app.riga_grafici, app.riga_comandi):
                         r._ultima = None
                         r.disponi()
                     time.sleep(0.1)
@@ -1061,7 +1048,7 @@ def autotest(con_finestra=True):
                 return f_, s_
 
             app.schede.select(app.pag_stelle)
-            fuori, sotto = misura(app.riga_pulsanti.elementi + app.riga_opz.elementi)
+            fuori, sotto = misura(app.riga_pulsanti.elementi + app.riga_opz.elementi + app.riga_comandi.elementi)
             app.schede.select(app.pag_grafici)
             f2, s2 = misura(list(app.pulsanti_grafico.values()) + list(app.pulsanti_quale.values())
                             + app.riga_pulsanti.elementi)
